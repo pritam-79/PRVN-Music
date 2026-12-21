@@ -1,4 +1,4 @@
-# PRVN Music 17.0 — Final Build & Artifact Verification Report
+# PRVN Music 17.0 â€” Final Build & Artifact Verification Report
 
 **Version Name:** `17.0` (`versionCode = 23`, incremented above `v0.16.2` Build `22`)  
 **Application ID:** `com.prvn.music`  
@@ -13,7 +13,7 @@
 | Artifact Filename | Platform / ABI | Exact Size (bytes) | SHA-256 Checksum (`Builds/CHECKSUMS.txt`) |
 | :--- | :--- | :---: | :--- |
 | `PRVN-Music-17.0-Android-ARM64.apk` | Android (`arm64-v8a`, recommended) | `41,646,557` | `3f973020be18307eb69b86a5198f46515413dbf4fad1c8d42b10cd45b4ace120` |
-| `PRVN-Music-17.0-Android-Universal.apk` | Android (`arm64-v8a`, `armeabi-v7a`, `x86_64`) | `69,524,944` | `4c7a84c0ecf6fc6fbfdf9b86a5198f46515413bacf2e4e5aa8d4d1b6544d9f24abd5a5a1` |
+| `PRVN-Music-17.0-Android-Universal.apk` | Android (`arm64-v8a`, `armeabi-v7a`, `x86_64`) | `69,524,944` | `4c7a84c0ecf6fc6fbfdf9b86e10313bacf2e4e5aa8d4d1b6544d9f24abd5a5a1` |
 | `PRVN-Music-17.0-Android-armeabi-v7a.apk` | Android (`armeabi-v7a`) | `41,611,673` | `eeb2d470770e18a27b8f859b9399b9b278f20473a2787ad669b01ed812bf5314` |
 | `PRVN-Music-17.0-Android-x86_64.apk` | Android (`x86_64`) | `43,145,142` | `c8581b36dd8553532da0589918df5b2d0cc9080c69621723b1392c84ab06e786` |
 | `PRVN-Music-17.0-Android.aab` | Android App Bundle (multi-ABI) | `91,764,813` | `51522b3d4ce46b065a142cb3f493798f069bb61ce34cadb84630bfcaf4b31fe9` |
