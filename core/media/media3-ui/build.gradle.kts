@@ -58,6 +58,7 @@ dependencies {
 
     implementation(project(":common"))
     implementation(project(":domain"))
+    implementation(projects.ktorExt)
 
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)

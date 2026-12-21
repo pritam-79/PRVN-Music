@@ -15,11 +15,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.koin.mp.KoinPlatform.getKoin
 import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URI
 import java.security.MessageDigest
+import java.util.zip.ZipFile
 
 private const val TAG = "InstallApkAndroid"
+
+actual fun getDeviceAbis(): List<String> = Build.SUPPORTED_ABIS?.toList().orEmpty()
 
 actual fun installDownloadedApk(filePath: String): Boolean {
     return try {
@@ -41,6 +45,7 @@ actual fun installDownloadedApk(filePath: String): Boolean {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            putExtra(Intent.EXTRA_RETURN_RESULT, true)
         }
 
         Logger.i(TAG, "Launching Android package installer for $filePath")
@@ -148,6 +153,29 @@ private fun getArchiveSignatures(pkgInfo: PackageInfo): List<String> {
     }
 }
 
+private fun isApkAbiCompatible(file: File): Pair<Boolean, String?> {
+    return try {
+        ZipFile(file).use { zip ->
+            val apkAbis = zip.entries().asSequence()
+                .map { it.name }
+                .filter { it.startsWith("lib/") && it.endsWith(".so") }
+                .mapNotNull { path -> path.split('/').getOrNull(1) }
+                .toSet()
+            if (apkAbis.isEmpty()) {
+                return true to null
+            }
+            val deviceAbis = Build.SUPPORTED_ABIS?.toSet().orEmpty()
+            if (deviceAbis.isNotEmpty() && apkAbis.intersect(deviceAbis).isEmpty()) {
+                false to "Incompatible APK ABI (${apkAbis.joinToString()}); device supports ${deviceAbis.joinToString()}."
+            } else {
+                true to null
+            }
+        }
+    } catch (e: Exception) {
+        false to "Corrupted APK archive: ${e.message}"
+    }
+}
+
 actual fun verifyApk(filePath: String, expectedSha256: String?): ApkVerificationResult {
     val file = File(filePath)
     if (!file.exists() || file.length() <= 0L) {
@@ -176,6 +204,19 @@ actual fun verifyApk(filePath: String, expectedSha256: String?): ApkVerification
                 errorMessage = "Checksum mismatch: expected $expectedSha256, actual $actualSha256"
             )
         }
+    }
+
+    // 2. Archive & device ABI compatibility verification
+    val (abiOk, abiError) = isApkAbiCompatible(file)
+    if (!abiOk) {
+        return ApkVerificationResult(
+            isValid = false,
+            isSignatureMatch = false,
+            isPackageMatch = false,
+            isVersionValid = false,
+            isSha256Match = isSha256Match,
+            errorMessage = abiError ?: "Incompatible APK architecture."
+        )
     }
 
     val context: AppCompatActivity = getKoin().get()
@@ -251,17 +292,22 @@ actual fun verifyApk(filePath: String, expectedSha256: String?): ApkVerification
     val isSignatureMatch = if (installedCert.isNotEmpty() && apkCert.isNotEmpty()) {
         installedCert.equals(apkCert, ignoreCase = true)
     } else {
-        true
+        false
     }
 
     if (!isSignatureMatch) {
+        val message = if (installedCert.isEmpty() || apkCert.isEmpty()) {
+            "Signature verification failed: unable to read signing certificate for installed app or update APK."
+        } else {
+            "Signature mismatch: Update signature ($apkCert) does not match installed signature ($installedCert)."
+        }
         return ApkVerificationResult(
             isValid = false,
             isSignatureMatch = false,
             isPackageMatch = true,
             isVersionValid = isVersionValid,
             isSha256Match = isSha256Match,
-            errorMessage = "Signature mismatch: Update signature ($apkCert) does not match installed signature ($installedCert).",
+            errorMessage = message,
             installedCert = installedCert,
             apkCert = apkCert,
         )
@@ -286,22 +332,35 @@ actual suspend fun downloadFileWithProgress(
     isPaused: () -> Boolean,
 ): Boolean = withContext(Dispatchers.IO) {
     try {
+        if (!url.startsWith("https://", ignoreCase = true)) {
+            Logger.e(TAG, "Rejected insecure non-HTTPS update URL: $url")
+            return@withContext false
+        }
         val targetFile = File(targetPath)
+        val partFile = File("$targetPath.part")
         targetFile.parentFile?.mkdirs()
         if (targetFile.exists()) {
             targetFile.delete()
         }
 
+        val existingBytes = if (partFile.exists()) partFile.length() else 0L
         var currentUrl = url
         var connection: HttpURLConnection
         var redirectCount = 0
 
         while (true) {
+            if (!currentUrl.startsWith("https://", ignoreCase = true)) {
+                Logger.e(TAG, "Rejected non-HTTPS redirect URL during update download")
+                return@withContext false
+            }
             connection = URI(currentUrl).toURL().openConnection() as HttpURLConnection
-            connection.instanceFollowRedirects = true
+            connection.instanceFollowRedirects = false
             connection.connectTimeout = 20000
             connection.readTimeout = 30000
             connection.setRequestProperty("User-Agent", "PRVN-Music")
+            if (existingBytes > 0L) {
+                connection.setRequestProperty("Range", "bytes=$existingBytes-")
+            }
             connection.connect()
 
             val responseCode = connection.responseCode
@@ -311,8 +370,11 @@ actual suspend fun downloadFileWithProgress(
             ) {
                 val newUrl = connection.getHeaderField("Location")
                 connection.disconnect()
-                if (!newUrl.isNullOrEmpty() && redirectCount < 5) {
-                    currentUrl = newUrl
+                if (!newUrl.isNullOrEmpty() && redirectCount < 8) {
+                    currentUrl = if (newUrl.startsWith("https://", ignoreCase = true)) newUrl else {
+                        Logger.e(TAG, "Blocked downgrade/non-HTTPS redirect: $newUrl")
+                        return@withContext false
+                    }
                     redirectCount++
                     continue
                 }
@@ -321,18 +383,27 @@ actual suspend fun downloadFileWithProgress(
         }
 
         val responseCode = connection.responseCode
+        val isResuming = existingBytes > 0L && responseCode == HttpURLConnection.HTTP_PARTIAL
         if (responseCode !in 200..299) {
             Logger.e(TAG, "Download failed with HTTP status $responseCode")
             connection.disconnect()
+            if (responseCode == 416 && partFile.exists()) {
+                partFile.delete()
+            }
             return@withContext false
         }
 
-        val totalBytes = connection.contentLengthLong.let { if (it > 0) it else -1L }
+        val startOffset = if (isResuming) existingBytes else {
+            if (partFile.exists()) partFile.delete()
+            0L
+        }
+        val contentLength = connection.contentLengthLong.let { if (it > 0) it else -1L }
+        val totalBytes = if (contentLength > 0) startOffset + contentLength else -1L
         val input = connection.inputStream.buffered()
-        val output = targetFile.outputStream().buffered()
+        val output = FileOutputStream(partFile, isResuming).buffered()
 
         val buffer = ByteArray(32768)
-        var bytesDownloaded = 0L
+        var bytesDownloaded = startOffset
         var bytesRead: Int
 
         var lastProgressTime = System.currentTimeMillis()
@@ -345,7 +416,7 @@ actual suspend fun downloadFileWithProgress(
                 output.close()
                 input.close()
                 connection.disconnect()
-                targetFile.delete()
+                partFile.delete()
                 return@withContext false
             }
 
@@ -354,7 +425,7 @@ actual suspend fun downloadFileWithProgress(
                     output.close()
                     input.close()
                     connection.disconnect()
-                    targetFile.delete()
+                    partFile.delete()
                     return@withContext false
                 }
                 delay(200)
@@ -385,6 +456,15 @@ actual suspend fun downloadFileWithProgress(
         output.close()
         input.close()
         connection.disconnect()
+
+        if (totalBytes > 0L && bytesDownloaded < totalBytes) {
+            Logger.e(TAG, "Incomplete APK download ($bytesDownloaded / $totalBytes bytes); keeping partial file for resume")
+            return@withContext false
+        }
+        if (!partFile.renameTo(targetFile)) {
+            partFile.copyTo(targetFile, overwrite = true)
+            partFile.delete()
+        }
 
         onProgress(bytesDownloaded, totalBytes, currentSpeed, 0L)
         Logger.i(TAG, "Download finished successfully: $targetPath ($bytesDownloaded bytes)")

@@ -6,6 +6,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.HttpAuthHandler
 import android.webkit.JsResult
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
@@ -30,11 +31,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.webkit.ProxyConfig
+import androidx.webkit.ProxyController
 import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import androidx.webkit.WebViewOutcomeReceiver
 import androidx.webkit.WebViewStartUpConfig
 import androidx.webkit.WebViewStartUpResult
 import androidx.webkit.WebViewStartupException
+import com.maxrave.ktorext.network.AppNetwork
+import com.maxrave.ktorext.network.ProxyKind
 import com.maxrave.logger.Logger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
@@ -89,6 +96,15 @@ actual fun PlatformWebView(
                         view: WebView,
                         detail: RenderProcessGoneDetail,
                     ): Boolean = handleRendererGone(detail, onRendererGone)
+
+                    override fun onReceivedHttpAuthRequest(
+                        view: WebView?,
+                        handler: HttpAuthHandler?,
+                        host: String?,
+                        realm: String?,
+                    ) {
+                        if (!answerProxyAuth(handler, host)) super.onReceivedHttpAuthRequest(view, handler, host, realm)
+                    }
                 }
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -97,7 +113,7 @@ actual fun PlatformWebView(
             if (clearCookies && cookiesCleared.compareAndSet(false, true)) {
                 createWebViewCookieManager().removeAllCookies()
             }
-            loadUrl(initUrl)
+            loadWithAppProxy(context) { loadUrl(initUrl) }
         }
         aboveContent()
     }
@@ -121,10 +137,26 @@ actual fun DiscordWebView(
                 override fun shouldOverrideUrlLoading(
                     webView: WebView,
                     url: String,
+                ): Boolean = handleDiscordNavigation(webView, url)
+
+                override fun shouldOverrideUrlLoading(
+                    view: WebView,
+                    request: android.webkit.WebResourceRequest,
+                ): Boolean = handleDiscordNavigation(view, request.url.toString())
+
+                private fun handleDiscordNavigation(
+                    webView: WebView,
+                    targetUrl: String,
                 ): Boolean {
-                    stopLoading()
-                    if (url.endsWith("/app")) {
-                        loadUrl(JS_SNIPPET)
+                    val uri = runCatching { android.net.Uri.parse(targetUrl) }.getOrNull() ?: return false
+                    val host = uri.host?.lowercase() ?: return false
+                    if (host !in setOf("discord.com", "ptb.discord.com", "canary.discord.com", "discordapp.com")) {
+                        return false
+                    }
+                    if (uri.path?.trimEnd('/') == "/app") {
+                        webView.stopLoading()
+                        webView.loadUrl(JS_SNIPPET)
+                        return true
                     }
                     return false
                 }
@@ -133,6 +165,15 @@ actual fun DiscordWebView(
                     view: WebView,
                     detail: RenderProcessGoneDetail,
                 ): Boolean = handleRendererGone(detail, onRendererGone)
+
+                override fun onReceivedHttpAuthRequest(
+                    view: WebView?,
+                    handler: HttpAuthHandler?,
+                    host: String?,
+                    realm: String?,
+                ) {
+                    if (!answerProxyAuth(handler, host)) super.onReceivedHttpAuthRequest(view, handler, host, realm)
+                }
             }
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -147,14 +188,60 @@ actual fun DiscordWebView(
                     message: String,
                     result: JsResult,
                 ): Boolean {
-                    onLoginDone(message)
-                    return true
+                    val host = runCatching { android.net.Uri.parse(url).host?.lowercase() }.getOrNull()
+                    if (host in setOf("discord.com", "ptb.discord.com", "canary.discord.com", "discordapp.com")) {
+                        onLoginDone(message)
+                        result.confirm()
+                        return true
+                    }
+                    result.cancel()
+                    return false
                 }
             }
-            loadUrl(url)
+            loadWithAppProxy(context) { loadUrl(url) }
         }
         aboveContent()
     }
+}
+
+/**
+ * Puts the proxy saved in Settings on the app's WebViews (a process-wide override) and loads the page
+ * once it applies, so the sign-in pages go out the way the rest of the app does. A WebView too old for
+ * overrides loads as before. Secure DNS has no WebView setting: with a proxy on, the proxy resolves.
+ */
+private fun loadWithAppProxy(
+    context: Context,
+    load: () -> Unit,
+) {
+    if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+        load()
+        return
+    }
+    val executor = ContextCompat.getMainExecutor(context)
+    val proxy = AppNetwork.current.proxy
+    // A proxy rule carries no account and WebView cannot sign in to a SOCKS proxy, so with one set the
+    // page loads directly, as it did before WebViews followed the proxy. An HTTP proxy's account is
+    // answered in onReceivedHttpAuthRequest.
+    if (proxy == null || (proxy.kind != ProxyKind.HTTP && proxy.hasCredentials)) {
+        ProxyController.getInstance().clearProxyOverride(executor) { load() }
+        return
+    }
+    val host = if (proxy.host.contains(':')) "[${proxy.host}]" else proxy.host
+    val scheme = if (proxy.kind == ProxyKind.HTTP) "http" else "socks5"
+    val config = ProxyConfig.Builder().addProxyRule("$scheme://$host:${proxy.port}").build()
+    ProxyController.getInstance().setProxyOverride(config, executor) { load() }
+}
+
+/** Answers an HTTP proxy's sign-in with the account saved in Settings; false when it is not that proxy asking. */
+private fun answerProxyAuth(
+    handler: HttpAuthHandler?,
+    host: String?,
+): Boolean {
+    val proxy = AppNetwork.current.proxy ?: return false
+    if (handler == null || proxy.kind != ProxyKind.HTTP || !proxy.hasCredentials) return false
+    if (!host.equals(proxy.host, ignoreCase = true)) return false
+    handler.proceed(proxy.username, proxy.password)
+    return true
 }
 
 /**

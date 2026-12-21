@@ -7,7 +7,9 @@ data class AppIdentity(
     val platform: String,
     /** Debug builds and Gradle runs. They read the test remote config and keep their cached copy of it apart. */
     val isDevBuild: Boolean = false,
+    /** Optional Spotify Developer Client ID (PKCE public client, never a secret). */
+    val spotifyClientId: String = "",
 ) {
     val userAgent: String
-        get() = "SimpMusic/$versionName ($applicationId; $platform)"
+        get() = "PRVNMusic/$versionName ($applicationId; $platform)"
 }

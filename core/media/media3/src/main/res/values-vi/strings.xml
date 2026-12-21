@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pinned">ÄÃ£ ghim</string>
+    <string name="quick_add">ThÃªm nhanh</string>
+    <string name="quick_add_done">ÄÃ£ thÃªm vÃ o %1$s</string>
+    <string name="quick_add_not_set">Chá»n danh sÃ¡ch phÃ¡t Ä‘á»ƒ thÃªm nhanh trong CÃ i Ä‘áº·t Android Auto cá»§a PRVN Music</string>
+    <string name="quick_add_failed">KhÃ´ng thá»ƒ thÃªm bÃ i hÃ¡t nÃ y</string>
+    <string name="nothing_playing">KhÃ´ng cÃ³ bÃ i hÃ¡t nÃ o Ä‘ang phÃ¡t</string>
+</resources>

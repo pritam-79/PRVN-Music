@@ -1,5 +1,7 @@
 package com.maxrave.data.db.datasource
 
+import com.maxrave.domain.data.model.genre.SongGenre
+import com.maxrave.data.db.Converters
 import DatabaseDao
 import com.maxrave.data.db.MusicDatabase
 import com.maxrave.data.librarysync.SyncChangeRecorder
@@ -11,7 +13,12 @@ import com.maxrave.domain.data.entities.ArtistMotionEntity
 import com.maxrave.domain.data.entities.AutoEqCurveEntity
 import com.maxrave.domain.data.entities.AutoEqEntryEntity
 import com.maxrave.domain.data.entities.AutoEqIndexMetaEntity
+import com.maxrave.domain.data.entities.BlockedArtistEntity
+import com.maxrave.domain.data.entities.BlockedSongEntity
+import com.maxrave.domain.data.entities.DeletedLyricsEntity
 import com.maxrave.domain.data.entities.EpisodeEntity
+import com.maxrave.domain.data.entities.EqualizerOutputEntity
+import com.maxrave.domain.data.entities.EqualizerPresetEntity
 import com.maxrave.domain.data.entities.FollowedArtistSingleAndAlbum
 import com.maxrave.domain.data.entities.GoogleAccountEntity
 import com.maxrave.domain.data.entities.LocalPlaylistEntity
@@ -19,9 +26,12 @@ import com.maxrave.domain.data.entities.LyricsEntity
 import com.maxrave.domain.data.entities.NewFormatEntity
 import com.maxrave.domain.data.entities.NotificationEntity
 import com.maxrave.domain.data.entities.PairSongLocalPlaylist
+import com.maxrave.domain.data.entities.PlaybackPositionEntity
 import com.maxrave.domain.data.entities.PlaylistEntity
 import com.maxrave.domain.data.entities.PodcastsEntity
 import com.maxrave.domain.data.entities.QueueEntity
+import com.maxrave.domain.data.entities.CarPinnedPlaylistEntity
+import com.maxrave.domain.data.entities.RecognizedSongEntity
 import com.maxrave.domain.data.entities.SearchHistory
 import com.maxrave.domain.data.entities.SetVideoIdEntity
 import com.maxrave.domain.data.entities.SongEntity
@@ -33,6 +43,7 @@ import com.maxrave.domain.extension.now
 import com.maxrave.domain.utils.FilterState
 import com.maxrave.domain.utils.isLive
 import kotlinx.datetime.LocalDateTime
+import com.maxrave.domain.data.entities.PendingDownloadEntity
 
 /** SQLite caps bind parameters per statement; stay well under it when deleting in bulk. */
 private const val DELETE_BATCH_SIZE = 400
@@ -180,6 +191,11 @@ internal class LocalDataSource(
 
     fun getSongAsFlow(videoId: String) = databaseDao.getSongAsFlow(videoId)
 
+    suspend fun updateSongGenres(
+        videoId: String,
+        genres: List<SongGenre>,
+    ) = databaseDao.updateSongGenres(videoId, genres)
+
     /**
      * Every path that stores a track funnels through here — playback, playlist browsing, the
      * now-playing sheet, local playlist edits — which is why the self-repair below lives at this
@@ -251,6 +267,11 @@ internal class LocalDataSource(
         videoType: String,
         videoId: String,
     ) = databaseDao.updateVideoTypeSongEntity(videoType, videoId)
+
+    suspend fun updateSongLikeStatus(
+        likeStatus: String,
+        videoId: String,
+    ) = databaseDao.updateSongLikeStatus(likeStatus, videoId)
 
     suspend fun updateListenCount(videoId: String) = databaseDao.updateTotalPlayTime(videoId)
 
@@ -415,6 +436,22 @@ internal class LocalDataSource(
         playlistId: String,
     ) = databaseDao.updatePlaylistDownloadState(downloadState, playlistId)
 
+    suspend fun getDownloadedPlaylists(
+        limit: Int,
+        offset: Int,
+    ) = databaseDao.getDownloadedPlaylists(limit, offset)
+
+    suspend fun getDownloadingPlaylists(
+        limit: Int,
+        offset: Int,
+    ) = databaseDao.getDownloadingPlaylists(limit, offset)
+
+    /** True when the playlist was still downloaded and its song list was written. */
+    suspend fun updateDownloadedPlaylistTracks(
+        playlistId: String,
+        tracks: List<String>,
+    ): Boolean = databaseDao.updateDownloadedPlaylistTracks(playlistId, Converters().fromArrayList(tracks).orEmpty(), tracks.size) > 0
+
     suspend fun getAllLocalPlaylists(
         limit: Int,
         offset: Int,
@@ -521,6 +558,91 @@ internal class LocalDataSource(
 
     suspend fun insertLyrics(lyrics: LyricsEntity) = databaseDao.insertLyrics(lyrics)
 
+    suspend fun clearPickedLyrics(videoId: String) = databaseDao.clearPickedLyrics(videoId)
+
+    suspend fun deleteLyrics(videoId: String) = databaseDao.deleteLyrics(videoId)
+
+    suspend fun deleteTranslatedLyrics(videoId: String) = databaseDao.deleteTranslatedLyrics(videoId)
+
+    suspend fun insertDeletedLyrics(deletedLyrics: DeletedLyricsEntity) = databaseDao.insertDeletedLyrics(deletedLyrics)
+
+    suspend fun isLyricsDeleted(
+        videoId: String,
+        provider: String,
+        lyricsId: String,
+    ) = databaseDao.isLyricsDeleted(videoId, provider, lyricsId)
+
+    fun getPendingDownloads() = databaseDao.getPendingDownloads()
+
+    suspend fun getPendingDownloadsByReason(reason: Int) = databaseDao.getPendingDownloadsByReason(reason)
+
+    suspend fun insertPendingDownload(download: PendingDownloadEntity) = databaseDao.insertPendingDownload(download)
+
+    suspend fun deletePendingDownload(videoId: String) = databaseDao.deletePendingDownload(videoId)
+
+    suspend fun deletePendingDownloadsByReason(reason: Int) = databaseDao.deletePendingDownloadsByReason(reason)
+
+    suspend fun deleteAllPendingDownloads() = databaseDao.deleteAllPendingDownloads()
+
+    fun getBlockedSongs() = databaseDao.getBlockedSongs()
+
+    suspend fun insertBlockedSong(song: BlockedSongEntity) = databaseDao.insertBlockedSong(song)
+
+    suspend fun deleteBlockedSong(videoId: String) = databaseDao.deleteBlockedSong(videoId)
+
+    fun getBlockedArtists() = databaseDao.getBlockedArtists()
+
+    suspend fun setArtistBlocked(
+        artist: BlockedArtistEntity,
+        blocked: Boolean,
+    ) = databaseDao.setArtistBlocked(artist, blocked)
+
+    fun getPlaybackPositions() = databaseDao.getPlaybackPositions()
+
+    /** Saves [position] and drops all but the [limit] saved last. */
+    suspend fun savePlaybackPosition(
+        position: PlaybackPositionEntity,
+        limit: Int,
+    ) {
+        databaseDao.insertPlaybackPosition(position)
+        databaseDao.keepNewestPlaybackPositions(limit)
+    }
+
+    suspend fun deletePlaybackPosition(videoId: String) = databaseDao.deletePlaybackPosition(videoId)
+
+    fun getCarPinnedPlaylists() = databaseDao.getCarPinnedPlaylists()
+
+    suspend fun replaceCarPinnedPlaylists(playlists: List<CarPinnedPlaylistEntity>) = databaseDao.replaceCarPinnedPlaylists(playlists)
+
+    fun getRecognizedSongs() = databaseDao.getRecognizedSongs()
+
+    /** Saves [song] and drops all but the [limit] recognized last. */
+    suspend fun saveRecognizedSong(
+        song: RecognizedSongEntity,
+        limit: Int,
+    ) {
+        databaseDao.insertRecognizedSong(song)
+        databaseDao.keepNewestRecognizedSongs(limit)
+    }
+
+    suspend fun deleteRecognizedSong(
+        title: String,
+        artist: String,
+    ) = databaseDao.deleteRecognizedSong(title, artist)
+
+    suspend fun deleteRecognizedSongs() = databaseDao.deleteRecognizedSongs()
+
+    fun getEqualizerPresets() = databaseDao.getEqualizerPresets()
+
+    suspend fun saveEqualizerPreset(preset: EqualizerPresetEntity) = databaseDao.insertEqualizerPreset(preset)
+
+    suspend fun deleteEqualizerPreset(name: String) = databaseDao.deleteEqualizerPreset(name)
+
+    /** Null while [outputKey] has no curve of its own. */
+    fun getEqualizerOutput(outputKey: String) = databaseDao.getEqualizerOutput(outputKey)
+
+    suspend fun saveEqualizerOutput(output: EqualizerOutputEntity) = databaseDao.insertEqualizerOutput(output)
+
     suspend fun getPreparingSongs(
         limit: Int,
         offset: Int,
@@ -590,10 +712,10 @@ internal class LocalDataSource(
         offset,
     )
 
-    suspend fun getPlaylistPairSongByListPosition(
+    suspend fun getPlaylistPairSongByRowIds(
         playlistId: Long,
-        listPosition: List<Int>,
-    ) = databaseDao.getPlaylistPairSongByListPosition(playlistId, listPosition)
+        rowIds: List<Int>,
+    ) = databaseDao.getPlaylistPairSongByRowIds(playlistId, rowIds)
 
     /**
      * Search one local playlist by title or artist.
@@ -694,6 +816,27 @@ internal class LocalDataSource(
     ) {
         databaseDao.deletePairSongLocalPlaylist(playlistId, videoId)
         syncRecorder.playlistTrack(playlistId, videoId, inPlaylist = false)
+    }
+
+    /**
+     * Removes exactly the row [pairId]. Library sync tracks a song as in the playlist or not, so it
+     * hears the song left only once its last copy is gone; dropping one of several copies only
+     * moves the order.
+     *
+     * @return false when the row no longer exists.
+     */
+    suspend fun removePairSongFromLocalPlaylist(
+        playlistId: Long,
+        videoId: String,
+        pairId: Int,
+    ): Boolean {
+        val lastCopy = databaseDao.removePairSongFromLocalPlaylist(playlistId, videoId, pairId) ?: return false
+        if (lastCopy) {
+            syncRecorder.playlistTrack(playlistId, videoId, inPlaylist = false)
+        } else {
+            syncRecorder.playlistOrder(playlistId)
+        }
+        return true
     }
 
     suspend fun getGoogleAccounts() = databaseDao.getAllGoogleAccount()

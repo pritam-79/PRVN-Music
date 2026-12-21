@@ -105,15 +105,13 @@ internal class SimpleMediaService :
 
         val sessionToken = SessionToken(this, ComponentName(this, SimpleMediaService::class.java))
         val controllerFuture = MediaController.Builder(this, sessionToken).buildAsync()
-        controllerFuture.addListener({ controllerFuture.get() }, MoreExecutors.directExecutor())
-
-        simpleMediaServiceHandler.onUpdateNotification = { list ->
-            val commandButtonList = list.map { it.toCommandButton(this) }
-            mediaSession?.setMediaButtonPreferences(
-                commandButtonList,
-            )
-        }
+        controllerFuture.addListener({
+            runCatching { controllerFuture.get() }
+        }, MoreExecutors.directExecutor())
+        internalControllerFuture = controllerFuture
     }
+
+    private var internalControllerFuture: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null
 
     @UnstableApi
     override fun onStartCommand(
@@ -149,6 +147,8 @@ internal class SimpleMediaService :
                 }
                 // Release handler (contains coroutines and jobs, which also releases the adapter)
                 simpleMediaServiceHandler.release()
+                internalControllerFuture?.let { MediaController.releaseFuture(it) }
+                internalControllerFuture = null
                 mediaSession = null
                 Logger.w("Service", "Simple Media Service Released")
             } catch (e: Exception) {

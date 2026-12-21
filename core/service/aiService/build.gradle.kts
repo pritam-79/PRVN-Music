@@ -55,6 +55,7 @@ kotlin {
                 implementation(projects.domain)
                 implementation(libs.ktor.client.core)
                 implementation(libs.gemini.kotlin)
+                implementation(projects.ktorExt)
             }
         }
 

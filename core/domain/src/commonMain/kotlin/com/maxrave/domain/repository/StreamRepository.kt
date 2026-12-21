@@ -22,7 +22,22 @@ interface StreamRepository {
         isDownloading: Boolean,
         isVideo: Boolean,
         muxed: Boolean = false, // m3u8 or mp4 (both contain audio and video)
+        audioMimeType: String? = null, // Optional decoder capability, e.g. audio/mp4 on AVFoundation
+        // The itag a partly cached song was stored in: asked for again instead of the quality the settings
+        // and the network pick now, since a cache file must not hold two qualities.
+        keepItag: Int? = null,
     ): Flow<String?>
+
+    /**
+     * False when this video's stored link was resolved on the other kind of network (Wi-Fi or mobile
+     * data) and the two are set to different qualities: the caller then resolves a new link instead of
+     * reusing it. True when nothing is known, which keeps a link stored by an earlier run in use.
+     */
+    suspend fun storedFormatFitsNetwork(
+        dataStoreManager: DataStoreManager,
+        videoId: String,
+        isVideo: Boolean,
+    ): Boolean
 
     fun initPlayback(
         playback: String,
@@ -60,4 +75,25 @@ interface StreamRepository {
      * describes one extraction rather than the format row, which outlives it in the cache.
      */
     fun getExtractSource(videoId: String): String?
+
+    /**
+     * An AAC stream for a LAN receiver (DLNA, Sonos, FCast), kept in memory only: unlike [getStream]
+     * nothing is written to the format table this device plays from. With [itag] set (a refresh after
+     * the link expired) only that itag is taken, so the receiver keeps reading the same file. Null when
+     * there is no AAC rendition.
+     */
+    suspend fun getCastStream(
+        videoId: String,
+        itag: Int? = null,
+        preferredAudioLanguage: String? = null,
+    ): CastStream?
 }
+
+/** An AAC rendition handed to a LAN receiver through the cast proxy. */
+data class CastStream(
+    val url: String,
+    val itag: Int,
+    val contentLength: Long?,
+    val mimeType: String,
+    val durationMs: Long,
+)

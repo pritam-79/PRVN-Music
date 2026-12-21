@@ -1,5 +1,6 @@
 package com.maxrave.simpmusic.ui.screen.library
 
+import com.maxrave.simpmusic.ui.tips.FeatureTip
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.expandHorizontally
@@ -65,6 +66,7 @@ import com.maxrave.simpmusic.expect.ui.layerBackdrop
 import com.maxrave.simpmusic.expect.ui.rememberBackdrop
 import com.maxrave.simpmusic.extension.copy
 import com.maxrave.simpmusic.extension.isScrollingUp
+import com.maxrave.simpmusic.extension.mouseDragScroll
 import com.maxrave.simpmusic.extension.ultraThinBarStyle
 import com.maxrave.simpmusic.getPlatform
 import com.maxrave.simpmusic.ui.component.AddToPlaylistModalBottomSheet
@@ -153,6 +155,10 @@ fun LibraryScreen(
     // screen is shown — coming back from the list after removing a song included.
     if (getPlatform() == Platform.Android) {
         LaunchedEffect(Unit) { viewModel.refreshCachedPreview() }
+    }
+    val replayMixPreview by viewModel.replayMixPreview.collectAsStateWithLifecycle()
+    LaunchedEffect(localTrackingEnabled) {
+        if (localTrackingEnabled) viewModel.refreshReplayMixPreview()
     }
 
     val selectionState = rememberSongSelectionState()
@@ -281,7 +287,14 @@ fun LibraryScreen(
                         state = state,
                     ) {
                         item {
-                            LibraryTilingBox(navController, libraryOverview, cachedPreview)
+                            // Replay Mix is ranked from playback_event, which local tracking fills.
+                            LibraryTilingBox(
+                                navController,
+                                libraryOverview,
+                                cachedPreview,
+                                replayMix = replayMixPreview,
+                                showReplayMix = localTrackingEnabled,
+                            )
                         }
 
                         // The reading is drawn from playback_event, so the card follows the same
@@ -290,13 +303,15 @@ fun LibraryScreen(
                             item(key = "taste") {
                                 val tasteState by tasteViewModel.uiState.collectAsStateWithLifecycle()
                                 if (tasteState != TasteUiState.Hidden) {
-                                    TasteCard(
-                                        state = tasteState,
-                                        onGenerate = tasteViewModel::generate,
-                                        onOpenSettings = { navController.navigate(SettingsDestination) },
-                                        onShare = { sharingTaste = it },
-                                        modifier = Modifier.padding(start = 10.dp, end = 10.dp, bottom = 8.dp),
-                                    )
+                                    FeatureTip("library_taste") {
+                                        TasteCard(
+                                            state = tasteState,
+                                            onGenerate = tasteViewModel::generate,
+                                            onOpenSettings = { navController.navigate(SettingsDestination) },
+                                            onShare = { sharingTaste = it },
+                                            modifier = Modifier.padding(start = 10.dp, end = 10.dp, bottom = 8.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -514,6 +529,8 @@ fun LibraryScreen(
         Row(
             modifier =
                 Modifier
+                    // A mouse drags the row on Desktop, as Home's chip row does.
+                    .mouseDragScroll(chipRowState)
                     .horizontalScroll(chipRowState)
                     .padding(horizontal = 15.dp)
                     .padding(bottom = 8.dp)
@@ -533,24 +550,27 @@ fun LibraryScreen(
                 if (type == LibraryChipType.WRAPPED && !localTrackingEnabled) {
                     return@forEach
                 }
-                Chip(
-                    isAnimated = false,
-                    isSelected = type == currentFilter,
-                    text =
-                        when (type) {
-                            LibraryChipType.YOUR_LIBRARY -> stringResource(Res.string.your_library)
-                            LibraryChipType.YOUTUBE_MUSIC_PLAYLIST -> stringResource(Res.string.your_youtube_playlists)
-                            LibraryChipType.YOUTUBE_MIX_FOR_YOU -> stringResource(Res.string.mix_for_you)
-                            LibraryChipType.LOCAL_PLAYLIST -> stringResource(Res.string.your_playlists)
-                            LibraryChipType.FAVORITE_PLAYLIST -> stringResource(Res.string.favorite_playlists)
-                            LibraryChipType.DOWNLOADED_PLAYLIST -> stringResource(Res.string.downloaded_playlists)
-                            LibraryChipType.FAVORITE_PODCAST -> stringResource(Res.string.favorite_podcasts)
-                            LibraryChipType.CHART -> stringResource(Res.string.simpmusic_charts)
-                            LibraryChipType.WRAPPED -> stringResource(Res.string.wrapped)
-                        },
-                    backdrop = chipBackdrop,
-                ) {
-                    viewModel.setCurrentScreen(type)
+                // Only the Wrapped chip carries a tooltip; any other id is not in FeatureTips and draws as is.
+                FeatureTip(if (type == LibraryChipType.WRAPPED) "library_wrapped" else "") {
+                    Chip(
+                        isAnimated = false,
+                        isSelected = type == currentFilter,
+                        text =
+                            when (type) {
+                                LibraryChipType.YOUR_LIBRARY -> stringResource(Res.string.your_library)
+                                LibraryChipType.YOUTUBE_MUSIC_PLAYLIST -> stringResource(Res.string.your_youtube_playlists)
+                                LibraryChipType.YOUTUBE_MIX_FOR_YOU -> stringResource(Res.string.mix_for_you)
+                                LibraryChipType.LOCAL_PLAYLIST -> stringResource(Res.string.your_playlists)
+                                LibraryChipType.FAVORITE_PLAYLIST -> stringResource(Res.string.favorite_playlists)
+                                LibraryChipType.DOWNLOADED_PLAYLIST -> stringResource(Res.string.downloaded_playlists)
+                                LibraryChipType.FAVORITE_PODCAST -> stringResource(Res.string.favorite_podcasts)
+                                LibraryChipType.CHART -> stringResource(Res.string.simpmusic_charts)
+                                LibraryChipType.WRAPPED -> stringResource(Res.string.wrapped)
+                            },
+                        backdrop = chipBackdrop,
+                    ) {
+                        viewModel.setCurrentScreen(type)
+                    }
                 }
             }
         }

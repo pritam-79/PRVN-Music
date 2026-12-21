@@ -1,98 +1,98 @@
 package com.maxrave.spotify
 
-import com.maxrave.spotify.auth.SpotifyAuth
-import com.maxrave.spotify.model.response.spotify.CanvasResponse
-import com.maxrave.spotify.model.response.spotify.ClientTokenResponse
-import com.maxrave.spotify.model.response.spotify.PersonalTokenResponse
-import com.maxrave.spotify.model.response.spotify.SpotifyLyricsResponse
-import com.maxrave.spotify.model.response.spotify.search.SpotifySearchResponse
+import com.maxrave.spotify.auth.SpotifyAuthException
+import com.maxrave.spotify.auth.SpotifyCapabilityStatus
+import com.maxrave.spotify.auth.SpotifyOAuth
+import com.maxrave.spotify.model.response.spotify.SpotifyPlaylistItemsPage
+import com.maxrave.spotify.model.response.spotify.SpotifyPlaylistsPage
+import com.maxrave.spotify.model.response.spotify.SpotifyUserProfile
+import com.maxrave.spotify.model.response.spotify.SpotifyWebSearchResponse
 import io.ktor.client.call.body
-import io.ktor.client.engine.ProxyBuilder
-import io.ktor.client.engine.http
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.isSuccess
 
-class Spotify {
-    private val spotifyClient = SpotifyClient()
-    private val spotifyAuth = SpotifyAuth(spotifyClient)
+class UnsupportedSpotifyFeatureException(
+    val feature: String,
+    message: String,
+) : UnsupportedOperationException(message)
 
-    /**
-     * Remove proxy for client
-     */
-    fun removeProxy() {
-        spotifyClient.proxy = null
-    }
+/**
+ * Facade over the official Spotify Web API (`/v1`) and OAuth 2.0 PKCE.
+ */
+class Spotify(
+    private val client: SpotifyClient = SpotifyClient(),
+) {
+    fun featureCapabilities(): List<SpotifyCapabilityStatus> = SpotifyOAuth.capabilityMatrix()
 
-    /**
-     * Set the proxy for client
-     */
-    fun setProxy(
-        isHttp: Boolean,
-        host: String,
-        port: Int,
-    ) {
-        val verifiedHost =
-            if (!host.contains("http")) {
-                "http://$host"
-            } else {
-                host
+    suspend fun getCurrentUser(accessToken: String): Result<SpotifyUserProfile> =
+        runCatching {
+            val response = client.getMe(accessToken)
+            if (!response.status.isSuccess()) {
+                val errBody = response.bodyAsText().take(200)
+                throw SpotifyAuthException(
+                    invalidGrant = response.status.value == 401,
+                    message = "Spotify /v1/me failed (HTTP ${response.status.value}): $errBody",
+                )
             }
-        runCatching {
-            if (isHttp) ProxyBuilder.http("$verifiedHost:$port") else ProxyBuilder.socks(verifiedHost, port)
-        }.onSuccess {
-            spotifyClient.proxy = it
-        }.onFailure {
-            it.printStackTrace()
-        }
-    }
-
-    /**
-     * Get personal token using the standard method
-     */
-    suspend fun getPersonalToken(spdc: String) =
-        runCatching {
-            spotifyClient.getSpotifyLyricsToken(spdc).body<PersonalTokenResponse>()
+            response.body<SpotifyUserProfile>()
         }
 
-    /**
-     * Get personal token using the more reliable TOTP-based method
-     * This should be used when the standard method fails
-     */
-    suspend fun getPersonalTokenWithTotp(spdc: String) = spotifyAuth.refreshToken(spdc)
-
-    suspend fun getClientToken() =
-        runCatching {
-            spotifyClient
-                .getSpotifyClientToken()
-                .body<ClientTokenResponse>()
-        }
-
-    suspend fun searchSpotifyTrack(
+    suspend fun searchTracks(
         query: String,
-        authToken: String,
-        clientToken: String,
-    ) = runCatching {
-        spotifyClient
-            .searchSpotifyTrack(query, authToken, clientToken)
-            .body<SpotifySearchResponse>()
-    }
+        accessToken: String,
+        limit: Int = 10,
+        market: String? = null,
+    ): Result<SpotifyWebSearchResponse> =
+        runCatching {
+            val response = client.searchTracks(query = query, accessToken = accessToken, limit = limit, market = market)
+            if (!response.status.isSuccess()) {
+                val errBody = response.bodyAsText().take(200)
+                throw SpotifyAuthException(
+                    invalidGrant = response.status.value == 401,
+                    message = "Spotify /v1/search failed (HTTP ${response.status.value}): $errBody",
+                )
+            }
+            response.body<SpotifyWebSearchResponse>()
+        }
 
-    suspend fun getSpotifyLyrics(
-        trackId: String,
-        token: String,
-        clientToken: String,
-    ) = runCatching {
-        spotifyClient
-            .getSpotifyLyrics(
-                token = token,
-                clientToken = clientToken,
-                trackId,
-            ).body<SpotifyLyricsResponse>()
-    }
+    suspend fun getUserPlaylists(
+        accessToken: String,
+        limit: Int = 20,
+        offset: Int = 0,
+    ): Result<SpotifyPlaylistsPage> =
+        runCatching {
+            val response = client.getUserPlaylists(accessToken = accessToken, limit = limit, offset = offset)
+            if (!response.status.isSuccess()) {
+                val errBody = response.bodyAsText().take(200)
+                throw SpotifyAuthException(
+                    invalidGrant = response.status.value == 401,
+                    message = "Spotify /v1/me/playlists failed (HTTP ${response.status.value}): $errBody",
+                )
+            }
+            response.body<SpotifyPlaylistsPage>()
+        }
 
-    suspend fun getSpotifyCanvas(
-        trackId: String,
-        token: String,
-        clientToken: String,
-    ) = runCatching {
-        spotifyClient.getSpotifyCanvas(trackId, token, clientToken).body<CanvasResponse>()
-    }
+    suspend fun getPlaylistTracks(
+        playlistId: String,
+        accessToken: String,
+        limit: Int = 50,
+        offset: Int = 0,
+    ): Result<SpotifyPlaylistItemsPage> =
+        runCatching {
+            val response = client.getPlaylistItems(playlistId, accessToken, limit, offset)
+            val effective =
+                if (response.status.value == 404) {
+                    client.getPlaylistTracksLegacy(playlistId, accessToken, limit, offset)
+                } else {
+                    response
+                }
+            if (!effective.status.isSuccess()) {
+                val errBody = effective.bodyAsText().take(200)
+                throw SpotifyAuthException(
+                    invalidGrant = effective.status.value == 401,
+                    message = "Spotify playlist tracks failed (HTTP ${effective.status.value}): $errBody",
+                )
+            }
+            effective.body<SpotifyPlaylistItemsPage>()
+        }
 }

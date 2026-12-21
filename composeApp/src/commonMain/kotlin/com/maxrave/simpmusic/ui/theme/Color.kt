@@ -1,5 +1,7 @@
 package com.maxrave.simpmusic.ui.theme
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 
 // ===== Brand =====
@@ -35,12 +37,13 @@ val blackMoreOverlay = Color(0x8f242424)
 
 val desktopWindowDark = Color(0xFF0B0E14)
 val desktopWindowLight = Color(0xFFFFFFFF)
-val desktopPanelDark = Color(0xFF131722)
+// Under the AMOLED theme the panels go pure black with the window, like every other page.
+val desktopPanelDark: Color
+    @Composable @ReadOnlyComposable
+    get() = if (LocalIsAmoled.current) Color.Black else Color(0xFF131722)
 
 // ===== Desktop window controls =====
-// The macOS traffic lights. Fixed by convention rather than by theme — users read these by
-// colour, so they stay the same in light and dark.
-
+// Fixed window button colors for CustomTitleBar across themes.
 val windowCloseButton = Color(0xFFFF605C)
 val windowCloseButtonHover = Color(0xFFE54942)
 val windowMinimiseButton = Color(0xFFFFBD44)

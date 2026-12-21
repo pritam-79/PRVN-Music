@@ -1,10 +1,10 @@
 {
-  "versionName": "0.16.2",
-  "versionCode": 22,
+  "versionName": "17.0",
+  "versionCode": 23,
   "minimumVersionCode": 1,
-  "downloadUrl": "https://github.com/pritam-79/PRVN-Music/releases/download/v0.16.2/PRVN-Music-v0.16.2-arm64.apk",
-  "size": 41741159,
-  "sha256": "e1c21237e3f7374567b7a6b5a5961cc8002de584cce18b2ba70af4772a9d930e",
-  "releaseNotes": "PRVN Music v0.16.2 (Build 22):\n- Completely removed all third-party promotional popups and upstream attribution prompts.\n- Refreshed branding to Developed by Pritam (https://github.com/pritam-79/PRVN-Music) across all 30 languages.\n- Listen Together Room Permissions: Host Only, Everyone Can Control, Approved Members.\n- Fixed playback synchronization glitch on track transition and eliminated 0:00 restart bug.\n- Universal Cloud Sync: Real-time cross-platform synchronization with active device arbitration.\n- Official PRVN Music for iPhone v0.01 release.",
+  "downloadUrl": "https://github.com/pritam-79/PRVN-Music/releases/download/v17.0/PRVN-Music-17.0-Android-ARM64.apk",
+  "size": 41646557,
+  "sha256": "3f973020be18307eb69b86a5198f46515413dbf4fad1c8d42b10cd45b4ace120",
+  "releaseNotes": "PRVN Music 17.0 (Build 23):\n- Upgraded to Android 17 (API 37, 16 KB ELF page-aligned) with hardened Media3 1.11.1 foreground MediaSessionService playback.\n- Rebuilt Spotify authentication via official OAuth 2.0 PKCE + Web API v1 with honest tier/capability reporting.\n- Upgraded Listen Together with public/private room discovery, inline track search, server-authoritative community voting & deterministic tie-breaking, blocklists, and seamless reconnect.\n- Added App-wide Reduce Motion toggle, reorderable lyrics & Find Other Lyrics enhancements, real track analysis & 10-band EQ/AutoEQ controls, and Music Analytics Listening Receipts.\n- Preserved all 17 exact PRVN Music logos with V1 Minimal Neon as the default launcher icon and seamless in-place upgrade from v0.16.2.",
   "forceUpdate": false
 }

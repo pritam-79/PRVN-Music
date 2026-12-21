@@ -53,7 +53,7 @@ private val HighContrastTextMuted = Color(0xFF94A3B8)
 
 @Composable
 fun ReleaseUpdatesDialog(
-    versionName: String = "0.16.2",
+    versionName: String = "17.0",
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
@@ -114,36 +114,36 @@ fun ReleaseUpdatesDialog(
             ) {
                 ReleaseHighlightCard(
                     icon = SimpIcons.Headphones,
-                    title = "Group Listening & Room Permissions",
-                    description = "Listen Together now offers 3 room permission tiers (Host Only, Everyone, Approved Members) with sub-500ms real-time sync and zero audio drops.",
+                    title = "Group Listening & Community Voting",
+                    description = "Listen Together adds public/private discovery, in-room track submissions, and server-authoritative deterministic next-song voting with Host Permissions.",
                     tint = BrandCyan,
                 )
 
                 ReleaseHighlightCard(
                     icon = SimpIcons.GraphicEq,
-                    title = "18 Pixel-Accurate PRVN Logos",
-                    description = "Full 18-icon suite extracted directly from official reference artwork with real-time Android launcher dynamic icon switching across all devices.",
+                    title = "17 Exact PRVN Logos (Minimal Neon Default)",
+                    description = "Deduplicated official 17-logo suite extracted from original reference sheets with V1 Minimal Neon default and real Android launcher switching.",
                     tint = BrandPurple,
                 )
 
                 ReleaseHighlightCard(
                     icon = SimpIcons.Sync,
-                    title = "Universal Cloud Synchronization",
-                    description = "Seamlessly sync your playlists, favorites, listening history, queue, and playback state across Android, iPhone, and Desktop.",
+                    title = "10-Band EQ, Per-Output Curves & DSP",
+                    description = "Saved EQ presets, per-device output curves, Chorus, Flanger, Distortion, Crossfeed, Night Mode, Mono, Balance, and real track audio analysis.",
                     tint = Color(0xFF38BDF8),
                 )
 
                 ReleaseHighlightCard(
                     icon = SimpIcons.Update,
-                    title = "PRVN Music for iPhone v0.01",
-                    description = "Initial iOS preview with native background playback, system lock-screen media controls, and seamless headphone disconnect handling.",
+                    title = "Word-by-Word Lyrics, Analytics & Secure Network",
+                    description = "Reorderable lyrics sources (LRCLIB, KuGou, NetEase, lrc.red), Find Other Lyrics, 8 Romanizations, Secure DNS DoH, and Listening Receipts.",
                     tint = Color(0xFFA78BFA),
                 )
 
                 ReleaseHighlightCard(
                     icon = SimpIcons.TipsAndUpdates,
-                    title = "Clean Experience & Native Updater",
-                    description = "Permanently purged all third-party star popups and external banners. Official developer: PRVN Music — Developed by Pritam.",
+                    title = "Android 17 Audio Hardening & Native Updater",
+                    description = "Media3 1.11.1 foreground playback hardening, APK SHA-256 & signature verification, Official Spotify OAuth PKCE, and PRVN Music identity.",
                     tint = Color(0xFF10B981),
                 )
             }

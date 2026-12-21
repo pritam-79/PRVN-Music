@@ -81,6 +81,7 @@ fun LyricsPromoLine(
             )
     }
     val (promo, text) = picked ?: return
+    val promoId = promo.id ?: "lyrics"
 
     fun putAway() {
         promo.id?.let(sharedViewModel::markPromoShown)
@@ -119,7 +120,10 @@ fun LyricsPromoLine(
         Spacer(modifier = Modifier.width(6.dp))
         Icon(imageVector = SimpIcons.ArrowOutward, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
         Box(
-            modifier = Modifier.size(height).clickable { putAway() },
+            modifier =
+                Modifier.size(height).clickable {
+                    putAway()
+                },
             contentAlignment = Alignment.Center,
         ) {
             Icon(imageVector = SimpIcons.Close, contentDescription = "", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(16.dp))

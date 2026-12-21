@@ -63,6 +63,10 @@ include(
     ":discord",
     ":listenTogether",
     ":loginSync",
+    ":listenbrainz",
+    ":librefm",
+    ":teal",
+    ":lanCast",
 )
 
 // core modules
@@ -81,6 +85,10 @@ project(":kizzy").projectDir = File(serviceDir, "kizzy")
 project(":discord").projectDir = File(serviceDir, "discord")
 project(":listenTogether").projectDir = File(serviceDir, "listenTogether")
 project(":loginSync").projectDir = File(serviceDir, "loginSync")
+project(":listenbrainz").projectDir = File(serviceDir, "listenbrainz")
+project(":librefm").projectDir = File(serviceDir, "librefm")
+project(":teal").projectDir = File(serviceDir, "teal")
+project(":lanCast").projectDir = File(serviceDir, "lanCast")
 
 // media modules
 project(":media-jvm").projectDir = File(mediaDir, "media-jvm")

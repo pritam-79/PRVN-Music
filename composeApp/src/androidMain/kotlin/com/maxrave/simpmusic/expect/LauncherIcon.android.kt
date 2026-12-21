@@ -18,7 +18,7 @@ private val ALIAS_MAP = mapOf(
     "prvn_logo_03" to "MainActivityAliasLogo03", // V3 — Vinyl Classic
     "prvn_logo_04" to "MainActivityAliasLogo04", // V4 — Play & Wave
     "prvn_logo_05" to "MainActivityAliasLogo05", // V5 — Premium Crown
-    "prvn_logo_06" to "MainActivityAliasLogo06", // V6 — Liquid Glass (Special) [Sheet 1]
+    "prvn_logo_06" to "MainActivityAliasLogo06", // V6 — Liquid Glass (Special)
     "prvn_logo_07" to "MainActivityAliasLogo07", // V1 — Aurora Play
     "prvn_logo_08" to "MainActivityAliasLogo08", // V2 — Headphone Pulse
     "prvn_logo_09" to "MainActivityAliasLogo09", // V3 — Waveform Circle
@@ -28,9 +28,8 @@ private val ALIAS_MAP = mapOf(
     "prvn_logo_13" to "MainActivityAliasLogo13", // V7 — Infinity Sound
     "prvn_logo_14" to "MainActivityAliasLogo14", // V8 — Neon Ring
     "prvn_logo_15" to "MainActivityAliasLogo15", // V9 — Glassmorphism
-    "prvn_logo_16" to "MainActivityAliasLogo16", // V10 — Liquid Glass (Special) [Sheet 2]
-    "prvn_logo_17" to "MainActivityAliasLogo17", // V11 — Cosmic
-    "prvn_logo_18" to "MainActivityAliasLogo18", // V12 — Premium Metal
+    "prvn_logo_16" to "MainActivityAliasLogo16", // V11 — Cosmic
+    "prvn_logo_17" to "MainActivityAliasLogo17", // V12 — Premium Metal
 )
 
 actual fun setLauncherIcon(logoId: String): Boolean {
@@ -39,25 +38,31 @@ actual fun setLauncherIcon(logoId: String): Boolean {
         val pm = context.packageManager
         val pkg = context.packageName // "com.prvn.music"
 
-        // Map v0.15 legacy ID if encountered
-        val effectiveId = when (logoId) {
-            "prvn_logo_13_v14" -> "prvn_logo_01"
-            else -> logoId
-        }
-
+        val effectiveId = com.maxrave.simpmusic.model.AppLogos.migrateId(logoId)
         val targetAlias = ALIAS_MAP[effectiveId] ?: ALIAS_MAP["prvn_logo_01"]!!
         val targetComponent = ComponentName(pkg, "$pkg.$targetAlias")
+
+        // Short-circuit if target is already active and no other alias is enabled
+        val targetAlreadyEnabled = pm.getComponentEnabledSetting(targetComponent) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        val strayEnabledAliases = ALIAS_MAP.values.any { alias ->
+            alias != targetAlias && pm.getComponentEnabledSetting(ComponentName(pkg, "$pkg.$alias")) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        }
+        if (targetAlreadyEnabled && !strayEnabledAliases) {
+            return true
+        }
 
         Logger.i(TAG, "Requesting launcher icon switch to $effectiveId ($targetAlias)")
 
         // 1. Enable target alias FIRST so the launcher icon never disappears from home screen/drawer
-        pm.setComponentEnabledSetting(
-            targetComponent,
-            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-            PackageManager.DONT_KILL_APP,
-        )
+        if (!targetAlreadyEnabled) {
+            pm.setComponentEnabledSetting(
+                targetComponent,
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                PackageManager.DONT_KILL_APP,
+            )
+        }
 
-        // 2. Disable ONLY the previously enabled alias(es) to avoid flooding the launcher with package changed broadcasts
+        // 2. Disable ONLY previously enabled/default alias(es)
         for ((_, alias) in ALIAS_MAP) {
             if (alias != targetAlias) {
                 val comp = ComponentName(pkg, "$pkg.$alias")

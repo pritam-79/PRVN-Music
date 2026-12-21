@@ -278,11 +278,11 @@ fun AppIconScreen(
                 )
             }
 
-            // Section 2 Header: Sheet 2 — Recent Concepts
+            // Section 2 Header: Sheet 2 — Additional Concepts (V10 Liquid Glass deduplicated)
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(modifier = Modifier.padding(top = 20.dp, bottom = 4.dp)) {
                     Text(
-                        text = "Sheet 2 — Recent Concepts (12 Logos)",
+                        text = "Sheet 2 — Additional Concepts (11 Logos)",
                         style = typo().titleSmall,
                         color = BrandCyan,
                         fontWeight = FontWeight.Bold,

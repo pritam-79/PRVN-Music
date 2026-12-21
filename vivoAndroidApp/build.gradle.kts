@@ -29,7 +29,7 @@ android {
     defaultConfig {
         applicationId = "com.spotify.music"
         minSdk = 26
-        targetSdk = 36
+        targetSdk = 37
         versionCode =
             libs.versions.version.code
                 .get()

@@ -27,7 +27,15 @@ class CurlLoggerConfig {
      * Empty by default so the printed command stays copy-paste runnable.
      * Set e.g. `setOf("Authorization", "Cookie")` to avoid leaking secrets to logs.
      */
-    var redactHeaders: Set<String> = emptySet()
+    var redactHeaders: Set<String> =
+        setOf(
+            "authorization",
+            "cookie",
+            "set-cookie",
+            "x-goog-authuser",
+            "x-api-key",
+            "apikey",
+        )
 
     /**
      * When true, drops the `Accept-Encoding` request header and appends `--compressed`

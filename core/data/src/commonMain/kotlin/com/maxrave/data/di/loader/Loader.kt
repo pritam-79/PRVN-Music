@@ -5,10 +5,12 @@ import com.maxrave.data.di.databaseModule
 import com.maxrave.data.di.listenTogetherModule
 import com.maxrave.data.di.mediaHandlerModule
 import com.maxrave.data.di.repositoryModule
+import com.maxrave.spotify.configSpotify
 import org.koin.core.context.loadKoinModules
 import org.koin.dsl.module
 
 fun loadAllModules(appIdentity: AppIdentity) {
+    configSpotify(appIdentity.spotifyClientId)
     loadKoinModules(
         listOf(
             module { single { appIdentity } },

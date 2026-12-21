@@ -2,6 +2,7 @@ package org.simpmusic.listentogether
 
 import com.maxrave.logger.Logger
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -47,14 +48,29 @@ data class PendingSuggestion(
     val fromUsername: String,
     val track: TrackInfo,
     val votes: Set<String> = emptySet(),
+    val fromUserId: String = "",
+    val submittedSeq: Long = 0L,
 ) {
     val voteCount: Int get() = votes.size
 }
+
+data class PublicRoomInfo(
+    val roomCode: String,
+    val roomName: String,
+    val hostUsername: String,
+    val memberCount: Int,
+    val currentTrackTitle: String,
+    val isPlaying: Boolean,
+    val roomPermission: String = RoomPermissions.HOST_ONLY,
+)
 
 data class ListenTogetherState(
     val connection: ConnectionState = ConnectionState.Disconnected,
     /** Null until a room is created or joined. */
     val roomCode: String? = null,
+    val roomName: String = "",
+    val isPublic: Boolean = false,
+    val publicRooms: List<PublicRoomInfo> = emptyList(),
     val selfUserId: String = "",
     val isHost: Boolean = false,
     val members: List<RoomMember> = emptyList(),
@@ -88,6 +104,7 @@ data class ListenTogetherState(
     val error: String? = null,
     val roomPermission: String = RoomPermissions.HOST_ONLY,
     val approvedControlUserIds: Set<String> = emptySet(),
+    val volume: Float = 1f,
 ) {
     val inRoom: Boolean get() = roomCode != null
     val isConnected: Boolean get() = connection is ConnectionState.Connected
@@ -121,11 +138,13 @@ class ListenTogetherSession(
     /** Host-side conveniences from settings; both default off, matching the design's toggles. */
     var autoApproveJoins: Boolean = false
     var autoApproveSuggestions: Boolean = false
+    private var pendingRoomIsPublic: Boolean = false
+    private var pendingRoomName: String = ""
 
     /** Opens the socket. Joining a room is a separate, later step. */
     fun connect() {
         if (pump == null) {
-            pump = launch { client.events.collect(::onEvent) }
+            pump = launch(start = CoroutineStart.UNDISPATCHED) { client.events.collect(::onEvent) }
         }
         _state.update { it.copy(connection = ConnectionState.Connecting, error = null) }
         client.connect()
@@ -136,11 +155,55 @@ class ListenTogetherSession(
         _state.value = ListenTogetherState()
     }
 
-    fun createRoom(username: String) =
+    fun createRoom(
+        username: String,
+        isPublic: Boolean = false,
+        roomName: String = "",
+    ) =
         launch {
             pendingUsername = username.trim()
+            pendingRoomIsPublic = isPublic
+            pendingRoomName = roomName.trim()
             client.send(MessageTypes.CREATE_ROOM, CreateRoomPayload(username = pendingUsername))
         }
+
+    fun refreshPublicRooms(query: String = "") {
+        if (!supportsPrvnExtensions()) return
+        launch {
+            client.send(MessageTypes.LIST_PUBLIC_ROOMS, ListPublicRoomsPayload(query = query))
+        }
+    }
+
+    fun updateRoomVisibility(
+        isPublic: Boolean,
+        roomName: String = _state.value.roomName,
+    ) {
+        if (!supportsPrvnExtensions()) return
+        launch {
+            client.send(
+                MessageTypes.UPDATE_ROOM_VISIBILITY,
+                UpdateRoomVisibilityPayload(
+                    isPublic = isPublic,
+                    roomName = roomName,
+                    roomPermission = _state.value.roomPermission,
+                ),
+            )
+        }
+    }
+
+    fun syncBlocklist(blockedUsernames: List<String>) {
+        if (!supportsPrvnExtensions()) return
+        launch {
+            client.send(MessageTypes.UPDATE_BLOCKLIST, UpdateBlocklistPayload(blockedUsernames))
+        }
+    }
+
+    fun playWinningCandidate() {
+        if (!supportsPrvnExtensions()) return
+        launch {
+            client.send(MessageTypes.PLAY_WINNING_CANDIDATE, PlayWinningCandidatePayload())
+        }
+    }
 
     fun joinRoom(
         roomCode: String,
@@ -209,23 +272,45 @@ class ListenTogetherSession(
     fun suggestTrack(track: TrackInfo) =
         launch { client.send(MessageTypes.SUGGEST_TRACK, SuggestTrackPayload(trackInfo = track)) }
 
-    fun voteSuggestion(suggestionId: String, userId: String) {
+    fun voteSuggestion(
+        suggestionId: String,
+        userId: String,
+    ) {
+        val current = _state.value.suggestions.firstOrNull { it.suggestionId == suggestionId }
+        val effectiveUserId = userId.ifBlank { _state.value.selfUserId }
+        val shouldVote = current == null || !current.votes.contains(effectiveUserId)
         _state.update { s ->
             s.copy(
-                suggestions = s.suggestions.map {
-                    if (it.suggestionId == suggestionId) {
-                        val newVotes = if (it.votes.contains(userId)) it.votes - userId else it.votes + userId
-                        it.copy(votes = newVotes)
-                    } else it
-                }.sortedByDescending { it.voteCount }
+                suggestions =
+                    s.suggestions
+                        .map {
+                            if (it.suggestionId == suggestionId && effectiveUserId.isNotBlank()) {
+                                val newVotes = if (shouldVote) it.votes + effectiveUserId else it.votes - effectiveUserId
+                                it.copy(votes = newVotes)
+                            } else {
+                                it
+                            }
+                        }.sortedWith(
+                            compareByDescending<PendingSuggestion> { it.voteCount }
+                                .thenBy { it.submittedSeq }
+                                .thenBy { it.suggestionId },
+                        ),
             )
+        }
+        launch {
+            client.send(MessageTypes.VOTE_SUGGESTION, VoteSuggestionPayload(suggestionId = suggestionId, vote = shouldVote))
         }
     }
 
     fun popWinningCandidate(): PendingSuggestion? {
-        val candidate = _state.value.suggestions.maxByOrNull { it.voteCount }
+        val candidate =
+            _state.value.suggestions.minWithOrNull(
+                compareByDescending<PendingSuggestion> { it.voteCount }
+                    .thenBy { it.submittedSeq }
+                    .thenBy { it.suggestionId },
+            )
         if (candidate != null) {
-            approveSuggestion(candidate.suggestionId)
+            playWinningCandidate()
         }
         return candidate
     }
@@ -341,8 +426,12 @@ class ListenTogetherSession(
 
     private fun onEvent(event: ListenTogetherEvent) {
         when (event) {
-            is ListenTogetherEvent.Connected ->
+            is ListenTogetherEvent.Connected -> {
                 _state.update { it.copy(connection = ConnectionState.Connected(event.serverVersion)) }
+                if (event.serverVersion.startsWith("PRVN", ignoreCase = true)) {
+                    launch { client.send(MessageTypes.LIST_PUBLIC_ROOMS, ListPublicRoomsPayload()) }
+                }
+            }
 
             is ListenTogetherEvent.ClockReady -> Unit
 
@@ -368,15 +457,20 @@ class ListenTogetherSession(
         when (type) {
             MessageTypes.ROOM_CREATED -> {
                 val p = payload as? RoomCreatedPayload ?: return
+                val wantPublic = pendingRoomIsPublic
+                val wantName = pendingRoomName
                 _state.update {
                     it.copy(
                         roomCode = p.roomCode,
+                        roomName = wantName.ifBlank { "$pendingUsername's Room" },
+                        isPublic = wantPublic,
                         selfUserId = p.userId,
                         isHost = true,
-                        // The server sends no member list for a brand-new room: the host is alone
-                        // in it, and USER_JOINED carries everyone who arrives afterwards.
                         members = listOf(RoomMember(p.userId, pendingUsername, isHost = true, isConnected = true)),
                     )
+                }
+                if (wantPublic || wantName.isNotBlank()) {
+                    updateRoomVisibility(isPublic = wantPublic, roomName = wantName)
                 }
             }
 
@@ -489,7 +583,26 @@ class ListenTogetherSession(
                         // Only replace the queue when the server actually sent one — sync_state
                         // with an empty queue means "nothing to say", not "the queue is empty".
                         queue = p.queue.ifEmpty { it.queue },
-                        lastActionServerTime = if (p.lastUpdate > 0L) p.lastUpdate else it.lastActionServerTime,
+                        volume = if (p.volume > 0f) p.volume else it.volume,
+                        lastActionServerTime = if (p.lastUpdate > 0L) p.lastUpdate else (client.serverNow() ?: it.lastActionServerTime),
+                    )
+                }
+            }
+
+            MessageTypes.RECONNECTED -> {
+                val p = payload as? ReconnectedPayload ?: return
+                _state.update {
+                    it.copy(
+                        roomCode = p.roomCode.ifBlank { it.roomCode },
+                        selfUserId = p.userId.ifBlank { it.selfUserId },
+                        isHost = p.isHost,
+                        pendingJoinCode = null,
+                        members = p.state?.users?.map { u -> u.toMember() } ?: it.members,
+                        queue = p.state?.queue?.ifEmpty { it.queue } ?: it.queue,
+                        currentTrack = p.state?.currentTrack ?: it.currentTrack,
+                        isPlaying = p.state?.isPlaying ?: it.isPlaying,
+                        position = p.state?.position ?: it.position,
+                        lastActionServerTime = p.state?.lastUpdate?.takeIf { t -> t > 0L } ?: it.lastActionServerTime,
                     )
                 }
             }
@@ -505,9 +618,68 @@ class ListenTogetherSession(
                                 PlaybackActions.PLAY -> true
                                 else -> it.isPlaying
                             },
-                        position = if (p.action == PlaybackActions.SYNC_QUEUE) it.position else p.position,
+                        position = if (p.action == PlaybackActions.SYNC_QUEUE || p.action == PlaybackActions.SET_VOLUME) it.position else p.position,
                         queue = p.queue.ifEmpty { it.queue },
-                        lastActionServerTime = p.capturedAtServerTime,
+                        volume = if (p.action == PlaybackActions.SET_VOLUME || p.volume > 0f) p.volume else it.volume,
+                        lastActionServerTime =
+                            when {
+                                p.capturedAtServerTime > 0L -> p.capturedAtServerTime
+                                p.serverTime > 0L -> p.serverTime
+                                else -> client.serverNow() ?: it.lastActionServerTime
+                            },
+                    )
+                }
+            }
+
+            MessageTypes.VOTING_QUEUE_UPDATED -> {
+                val p = payload as? VotingQueueUpdatedPayload ?: return
+                val mapped =
+                    p.candidates
+                        .mapNotNull { c ->
+                            val track = c.trackInfo ?: return@mapNotNull null
+                            PendingSuggestion(
+                                suggestionId = c.suggestionId,
+                                fromUserId = c.fromUserId,
+                                fromUsername = c.fromUsername,
+                                track = track,
+                                votes = c.voterUserIds.toSet(),
+                                submittedSeq = c.submittedSeq,
+                            )
+                        }.sortedWith(
+                            compareByDescending<PendingSuggestion> { it.voteCount }
+                                .thenBy { it.submittedSeq }
+                                .thenBy { it.suggestionId },
+                        )
+                _state.update { it.copy(suggestions = mapped) }
+            }
+
+            MessageTypes.PUBLIC_ROOMS -> {
+                val p = payload as? PublicRoomsPayload ?: return
+                _state.update { s ->
+                    s.copy(
+                        publicRooms =
+                            p.rooms.map { r ->
+                                PublicRoomInfo(
+                                    roomCode = r.roomCode,
+                                    roomName = r.roomName,
+                                    hostUsername = r.hostUsername,
+                                    memberCount = r.memberCount,
+                                    currentTrackTitle = r.currentTrackTitle,
+                                    isPlaying = r.isPlaying,
+                                    roomPermission = r.roomPermission,
+                                )
+                            },
+                    )
+                }
+            }
+
+            MessageTypes.UPDATE_ROOM_VISIBILITY -> {
+                val p = payload as? UpdateRoomVisibilityPayload ?: return
+                _state.update {
+                    it.copy(
+                        isPublic = p.isPublic,
+                        roomName = p.roomName.ifBlank { it.roomName },
+                        roomPermission = p.roomPermission.ifBlank { it.roomPermission },
                     )
                 }
             }
@@ -523,7 +695,23 @@ class ListenTogetherSession(
                     if (s.suggestions.any { it.suggestionId == p.suggestionId }) {
                         s
                     } else {
-                        s.copy(suggestions = s.suggestions + PendingSuggestion(p.suggestionId, p.fromUsername, track))
+                        val added =
+                            s.suggestions +
+                                PendingSuggestion(
+                                    suggestionId = p.suggestionId,
+                                    fromUserId = p.fromUserId,
+                                    fromUsername = p.fromUsername,
+                                    track = track,
+                                    votes = if (p.fromUserId.isNotBlank()) setOf(p.fromUserId) else emptySet(),
+                                )
+                        s.copy(
+                            suggestions =
+                                added.sortedWith(
+                                    compareByDescending<PendingSuggestion> { it.voteCount }
+                                        .thenBy { it.submittedSeq }
+                                        .thenBy { it.suggestionId },
+                                ),
+                        )
                     }
                 }
             }
@@ -555,17 +743,38 @@ class ListenTogetherSession(
 
             MessageTypes.ERROR -> {
                 val p = payload as? ErrorPayload ?: return
-                // `rate_limited` is about one message, not the session, and showing it would put an
-                // alarming banner up for something the user cannot act on.
-                if (p.code != "rate_limited") {
+                val isOptionalExtensionUnsupported =
+                    p.code == "unknown_message_type" &&
+                        PRVN_EXTENSION_TYPES.any { ext -> ext in p.message }
+                // `rate_limited` and optional PRVN extension fallbacks on legacy v2 relays are non-fatal
+                // and must not alarm the user with a red error banner.
+                if (p.code != "rate_limited" && !isOptionalExtensionUnsupported) {
                     Logger.w(TAG, "Server error ${p.code}: ${p.message}")
                     // An error while waiting to be let in ends that wait — most often a bad code.
                     _state.update {
                         it.copy(pendingJoinCode = null, error = p.message.ifBlank { p.code })
                     }
+                } else if (isOptionalExtensionUnsupported) {
+                    Logger.i(TAG, "Relay does not implement optional extension: ${p.message}")
                 }
             }
         }
+    }
+
+    private fun supportsPrvnExtensions(): Boolean =
+        (_state.value.connection as? ConnectionState.Connected)
+            ?.serverVersion
+            ?.startsWith("PRVN", ignoreCase = true) == true
+
+    private companion object {
+        val PRVN_EXTENSION_TYPES =
+            listOf(
+                MessageTypes.LIST_PUBLIC_ROOMS,
+                MessageTypes.UPDATE_BLOCKLIST,
+                MessageTypes.UPDATE_ROOM_VISIBILITY,
+                MessageTypes.VOTE_SUGGESTION,
+                MessageTypes.PLAY_WINNING_CANDIDATE,
+            )
     }
 
     /**

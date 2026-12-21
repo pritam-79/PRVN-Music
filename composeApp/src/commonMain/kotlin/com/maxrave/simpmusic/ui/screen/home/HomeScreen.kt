@@ -1,5 +1,8 @@
 package com.maxrave.simpmusic.ui.screen.home
 
+import com.maxrave.simpmusic.ui.tips.FeatureTip
+import com.maxrave.simpmusic.ui.tips.FeatureTipCoordinator
+import com.maxrave.ktorext.getEngine
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -139,6 +142,7 @@ import com.maxrave.simpmusic.ui.component.CreateActions
 import com.maxrave.simpmusic.ui.component.DropdownButton
 import com.maxrave.simpmusic.ui.component.EndOfPage
 import com.maxrave.simpmusic.ui.component.ExpandableChip
+import com.maxrave.simpmusic.ui.component.HelpFeedbackSheet
 import com.maxrave.simpmusic.ui.component.HomeDiscoverSection
 import com.maxrave.simpmusic.ui.component.HomeItem
 import com.maxrave.simpmusic.ui.component.HomeItemContentPlaylist
@@ -156,6 +160,7 @@ import com.maxrave.simpmusic.ui.component.SectionHeaderButton
 import com.maxrave.simpmusic.ui.component.ShareSavedLyricsDialog
 import com.maxrave.simpmusic.ui.component.homeCardAspectRatio
 import com.maxrave.simpmusic.ui.component.rememberHolderPainter
+import com.maxrave.simpmusic.ui.icon.Help
 import com.maxrave.simpmusic.ui.icon.Notifications
 import com.maxrave.simpmusic.ui.icon.Person
 import com.maxrave.simpmusic.ui.icon.SimpIcons
@@ -192,7 +197,6 @@ import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.cio.CIO
 import io.ktor.http.Url
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -222,6 +226,7 @@ import simpmusic.composeapp.generated.resources.log_in_to_YouTube
 import simpmusic.composeapp.generated.resources.log_in_warning
 import simpmusic.composeapp.generated.resources.mood
 import simpmusic.composeapp.generated.resources.notification
+import simpmusic.composeapp.generated.resources.help_and_feedback
 import simpmusic.composeapp.generated.resources.party
 import simpmusic.composeapp.generated.resources.play_all
 import simpmusic.composeapp.generated.resources.quick_picks
@@ -296,6 +301,7 @@ fun HomeScreen(
     val moodMomentAndGenre by viewModel.exploreMoodItem.collectAsStateWithLifecycle()
     val chartLoading by viewModel.loadingChart.collectAsStateWithLifecycle()
     val loading by viewModel.loading.collectAsStateWithLifecycle()
+    val offlineOnly by viewModel.offlineOnly.collectAsStateWithLifecycle()
     val regionChart by viewModel.regionCodeChart.collectAsStateWithLifecycle()
     val reloadDestination by sharedViewModel.reloadDestination.collectAsStateWithLifecycle()
     val pullToRefreshState = rememberPullToRefreshState()
@@ -345,7 +351,7 @@ fun HomeScreen(
     // leaving the tint as it was.
     val headerImage by viewModel.homeBackground.collectAsStateWithLifecycle()
     var headerImageFailed by remember(headerImage) { mutableStateOf(false) }
-    val networkLoader = rememberNetworkLoader(HttpClient(CIO))
+    val networkLoader = rememberNetworkLoader(HttpClient(getEngine()))
     val dominantColorState =
         rememberDominantColorState(
             defaultColor = backgroundColor,
@@ -425,13 +431,6 @@ fun HomeScreen(
             }
         }
     }
-    var showReleaseUpdatesDialog by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        if (viewModel.shouldShowReleaseUpdates()) {
-            showReleaseUpdatesDialog = true
-        }
-    }
-
     LaunchedEffect(openAppTime, shareLyricsPermissions) {
         Logger.w("HomeScreen", "openAppTime: $openAppTime, shareLyricsPermissions: $shareLyricsPermissions")
         if ((openAppTime == 1 || openAppTime % 15 == 0) && openAppTime <= 60 && !shareLyricsPermissions) {
@@ -489,14 +488,9 @@ fun HomeScreen(
         )
     }
 
-    if (showReleaseUpdatesDialog) {
-        ReleaseUpdatesDialog(
-            onDismiss = {
-                showReleaseUpdatesDialog = false
-                viewModel.markReleaseUpdatesSeen()
-            },
-        )
-    }
+    val otherDialogOpen = appDialogOpen || showRequestShareLyricsPermissions || shouldShowLogInAlert
+    val tipCoordinator = koinInject<FeatureTipCoordinator>()
+    LaunchedEffect(otherDialogOpen) { tipCoordinator.setHold("home_promo", otherDialogOpen) }
 
     if (shouldShowLogInAlert) {
         var doNotShowAgain by rememberSaveable {
@@ -579,11 +573,12 @@ fun HomeScreen(
                 )
             },
         ) {
-            Crossfade(targetState = loading, label = "Home Shimmer") { loading ->
+            Crossfade(targetState = loading && !offlineOnly, label = "Home Shimmer") { loading ->
                 if (!loading) {
-                    if (homeData.isEmpty()) {
+                    if (homeData.isEmpty() || offlineOnly) {
                         OfflineErrorState(
-                            onRetry = onRefresh,
+                            offlineOnly = offlineOnly,
+                            onRetry = if (offlineOnly) viewModel::turnOffOfflineOnly else onRefresh,
                             onOpenDownloaded = {
                                 navController.navigate(
                                     LibraryDynamicPlaylistDestination(
@@ -919,11 +914,13 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.padding(start = 16.dp, end = 8.dp)) {
-                        HomeAccountButton(
-                            accountName = accountInfo?.first,
-                            thumbnailUrl = accountInfo?.second,
-                            navController = navController,
-                        )
+                        FeatureTip("home_avatar") {
+                            HomeAccountButton(
+                                accountName = accountInfo?.first,
+                                thumbnailUrl = accountInfo?.second,
+                                navController = navController,
+                            )
+                        }
                     }
                     BoxWithConstraints(
                         Modifier
@@ -955,19 +952,21 @@ fun HomeScreen(
                                     moodExpanded = false
                                     viewModel.setParams(null)
                                 }
-                                ExpandableChip(
-                                    text = stringResource(Res.string.mood),
-                                    options = homeMoods.map { stringResource(it.first) },
-                                    selectedIndex = homeMoods.indexOfFirst { it.second == params }.takeIf { it >= 0 },
-                                    expanded = moodExpanded,
-                                    onExpandedChange = { moodExpanded = it },
-                                    onSelect = { index ->
-                                        moodExpanded = false
-                                        viewModel.setParams(homeMoods[index].second)
-                                    },
-                                    isAnimated = loading,
-                                    backdrop = chipBackdrop,
-                                )
+                                FeatureTip("home_moods") {
+                                    ExpandableChip(
+                                        text = stringResource(Res.string.mood),
+                                        options = homeMoods.map { stringResource(it.first) },
+                                        selectedIndex = homeMoods.indexOfFirst { it.second == params }.takeIf { it >= 0 },
+                                        expanded = moodExpanded,
+                                        onExpandedChange = { moodExpanded = it },
+                                        onSelect = { index ->
+                                            moodExpanded = false
+                                            viewModel.setParams(homeMoods[index].second)
+                                        },
+                                        isAnimated = loading,
+                                        backdrop = chipBackdrop,
+                                    )
+                                }
                             }
                             if (!createPinned) {
                                 Box(Modifier.padding(start = 8.dp)) { createActions() }
@@ -1044,6 +1043,7 @@ private fun HomeAccountButton(
     navController: NavController,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    var showHelp by remember { mutableStateOf(false) }
     // Sign-out blanks the stored account name, so a blank name is the signed-out state.
     val signedIn = !accountName.isNullOrBlank()
     val displayName = if (signedIn) accountName.orEmpty() else stringResource(Res.string.guest)
@@ -1102,6 +1102,15 @@ private fun HomeAccountButton(
                     navController.navigate(NotificationDestination)
                 },
             )
+            // Where YouTube Music keeps it too: profile picture > Help & feedback.
+            DropdownMenuItem(
+                text = { Text(stringResource(Res.string.help_and_feedback), style = typo().bodyMedium) },
+                leadingIcon = { Icon(SimpIcons.Help, contentDescription = null) },
+                onClick = {
+                    menuOpen = false
+                    showHelp = true
+                },
+            )
             if (!signedIn) {
                 Button(
                     onClick = {
@@ -1118,6 +1127,7 @@ private fun HomeAccountButton(
             }
         }
     }
+    if (showHelp) HelpFeedbackSheet(onDismiss = { showHelp = false })
 }
 
 @Composable

@@ -225,3 +225,15 @@
 -dontwarn io.sentry.instrumentation.file.SentryFileOutputStream$Factory
 -dontwarn io.sentry.okhttp.SentryOkHttpEventListener
 -dontwarn io.sentry.okhttp.SentryOkHttpInterceptor
+
+# PRVN Music 17.0 keep rules: preserve Media3 ForwardingPlayer reflection field & Kuromoji tokenizer
+-keepclassmembers class androidx.media3.common.ForwardingPlayer {
+    private androidx.media3.common.Player player;
+    protected androidx.media3.common.Player player;
+    androidx.media3.common.Player player;
+}
+-keep class com.atilika.kuromoji.** { *; }
+
+# Ktor JVM-debug detector references java.lang.management.* inside guarded fallbacks
+-dontwarn java.lang.management.ManagementFactory
+-dontwarn java.lang.management.RuntimeMXBean

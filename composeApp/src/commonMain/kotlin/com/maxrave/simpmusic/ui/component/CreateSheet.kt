@@ -1,5 +1,6 @@
 package com.maxrave.simpmusic.ui.component
 
+import com.maxrave.simpmusic.ui.tips.FeatureTip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
@@ -52,9 +52,11 @@ import com.maxrave.simpmusic.expect.ui.PlatformBackdrop
 import com.maxrave.simpmusic.ui.icon.Add
 import com.maxrave.simpmusic.ui.icon.Groups
 import com.maxrave.simpmusic.ui.icon.PlaylistAdd
+import com.maxrave.simpmusic.ui.icon.Sensors
 import com.maxrave.simpmusic.ui.icon.Settings
 import com.maxrave.simpmusic.ui.icon.SimpIcons
 import com.maxrave.simpmusic.ui.navigation.destination.home.ListenTogetherDestination
+import com.maxrave.simpmusic.ui.navigation.destination.home.RadioBuilderDestination
 import com.maxrave.simpmusic.ui.theme.LocalLiquidGlassEnabled
 import com.maxrave.simpmusic.ui.theme.typo
 import com.maxrave.simpmusic.viewModel.SharedViewModel
@@ -65,16 +67,19 @@ import org.koin.compose.koinInject
 import simpmusic.composeapp.generated.resources.Res
 import simpmusic.composeapp.generated.resources.create
 import simpmusic.composeapp.generated.resources.create_playlist_description
+import simpmusic.composeapp.generated.resources.create_radio_description
 import simpmusic.composeapp.generated.resources.create_room_description
 import simpmusic.composeapp.generated.resources.create_room_live
 import simpmusic.composeapp.generated.resources.listen_together
 import simpmusic.composeapp.generated.resources.local_playlist
 import simpmusic.composeapp.generated.resources.playlist_name
 import simpmusic.composeapp.generated.resources.playlist_name_cannot_be_empty
+import simpmusic.composeapp.generated.resources.radio
 import simpmusic.composeapp.generated.resources.settings
 
 /**
- * The top-bar "+" (Spotify's Create): a local playlist or a Listen Together room.
+ * The top-bar "+" (Spotify's Create): a local playlist, a radio built from picked artists, or a
+ * Listen Together room.
  *
  * With liquid glass on it is a glass pill, shared with Settings when [onSettings] is given, like the
  * like/search/more pill on the playlist screens; [backdrop] must be a sibling of this, never an
@@ -94,7 +99,8 @@ fun CreateActions(
     val tint = MaterialTheme.colorScheme.onBackground
 
     val createButton: @Composable () -> Unit = {
-        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+        // The tip points at this button alone, not the pill it shares with Settings.
+        FeatureTip("home_create") { Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
             if (LocalLiquidGlassEnabled.current) {
                 IconButton(onClick = { showCreate = true }) {
                     Icon(SimpIcons.Add, contentDescription = stringResource(Res.string.create), tint = tint)
@@ -115,7 +121,7 @@ fun CreateActions(
             }
             // Listen Together moved into the sheet, so its live-room dot moved onto this button.
             if (room.inRoom) LiveRoomDot()
-        }
+        } }
     }
     val settingsButton: @Composable () -> Unit = {
         if (onSettings != null) {
@@ -157,6 +163,10 @@ fun CreateActions(
                 showCreate = false
                 showPlaylistName = true
             },
+            onRadio = {
+                showCreate = false
+                navController.navigate(RadioBuilderDestination)
+            },
             onListenTogether = {
                 showCreate = false
                 navController.navigate(ListenTogetherDestination)
@@ -177,6 +187,7 @@ private fun CreateSheet(
     liveRoom: Boolean,
     onDismiss: () -> Unit,
     onPlaylist: () -> Unit,
+    onRadio: () -> Unit,
     onListenTogether: () -> Unit,
 ) {
     ModalBottomSheet(
@@ -188,13 +199,8 @@ private fun CreateSheet(
         scrimColor = Color.Black.copy(alpha = .5f),
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
-        Card(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .wrapContentHeight(),
-            shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp),
-            colors = CardDefaults.cardColors().copy(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        SheetSurface(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             Column(Modifier.padding(bottom = 8.dp)) {
                 SheetHandle()
@@ -210,6 +216,12 @@ private fun CreateSheet(
                     onClick = onPlaylist,
                 )
                 CreateRow(
+                    icon = SimpIcons.Sensors,
+                    title = stringResource(Res.string.radio),
+                    subtitle = stringResource(Res.string.create_radio_description),
+                    onClick = onRadio,
+                )
+                CreateRow(
                     icon = SimpIcons.Groups,
                     title = stringResource(Res.string.listen_together),
                     subtitle = stringResource(if (liveRoom) Res.string.create_room_live else Res.string.create_room_description),
@@ -222,7 +234,7 @@ private fun CreateSheet(
 }
 
 @Composable
-private fun CreateRow(
+internal fun CreateRow(
     icon: ImageVector,
     title: String,
     subtitle: String,
@@ -255,7 +267,7 @@ private fun CreateRow(
 }
 
 @Composable
-private fun SheetHandle() {
+internal fun SheetHandle() {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(modifier = Modifier.height(5.dp))
@@ -295,13 +307,8 @@ fun CreateLocalPlaylistSheet(
         scrimColor = Color.Black.copy(alpha = .5f),
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
-        Card(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .wrapContentHeight(),
-            shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp),
-            colors = CardDefaults.cardColors().copy(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        SheetSurface(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,

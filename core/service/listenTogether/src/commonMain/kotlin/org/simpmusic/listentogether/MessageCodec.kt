@@ -81,6 +81,7 @@ internal class MessageCodec(
         when (msgType) {
             MessageTypes.CREATE_ROOM -> decode(CreateRoomPayload.serializer(), payloadBytes)
             MessageTypes.JOIN_ROOM -> decode(JoinRoomPayload.serializer(), payloadBytes)
+            MessageTypes.LEAVE_ROOM -> LeaveRoomPayload()
             MessageTypes.APPROVE_JOIN -> decode(ApproveJoinPayload.serializer(), payloadBytes)
             MessageTypes.REJECT_JOIN -> decode(RejectJoinPayload.serializer(), payloadBytes)
             MessageTypes.PLAYBACK_ACTION, MessageTypes.SYNC_PLAYBACK ->
@@ -116,7 +117,15 @@ internal class MessageCodec(
             MessageTypes.SET_ROOM_PERMISSION -> decode(SetRoomPermissionPayload.serializer(), payloadBytes)
             MessageTypes.GRANT_CONTROL -> decode(GrantControlPayload.serializer(), payloadBytes)
             MessageTypes.REVOKE_CONTROL -> decode(RevokeControlPayload.serializer(), payloadBytes)
+            MessageTypes.VOTE_SUGGESTION -> decode(VoteSuggestionPayload.serializer(), payloadBytes)
+            MessageTypes.VOTING_QUEUE_UPDATED -> decode(VotingQueueUpdatedPayload.serializer(), payloadBytes)
+            MessageTypes.PLAY_WINNING_CANDIDATE -> decode(PlayWinningCandidatePayload.serializer(), payloadBytes)
+            MessageTypes.LIST_PUBLIC_ROOMS -> decode(ListPublicRoomsPayload.serializer(), payloadBytes)
+            MessageTypes.PUBLIC_ROOMS -> decode(PublicRoomsPayload.serializer(), payloadBytes)
+            MessageTypes.UPDATE_ROOM_VISIBILITY -> decode(UpdateRoomVisibilityPayload.serializer(), payloadBytes)
+            MessageTypes.UPDATE_BLOCKLIST -> decode(UpdateBlocklistPayload.serializer(), payloadBytes)
 
+            MessageTypes.CLIENT_CAPABILITIES -> decode(ClientCapabilities.serializer(), payloadBytes)
             MessageTypes.SERVER_CAPABILITIES -> decode(ServerCapabilities.serializer(), payloadBytes)
 
             else -> null
@@ -142,6 +151,34 @@ internal class MessageCodec(
             is SetRoomPermissionPayload -> proto.encodeToByteArray(SetRoomPermissionPayload.serializer(), payload)
             is GrantControlPayload -> proto.encodeToByteArray(GrantControlPayload.serializer(), payload)
             is RevokeControlPayload -> proto.encodeToByteArray(RevokeControlPayload.serializer(), payload)
+            is VoteSuggestionPayload -> proto.encodeToByteArray(VoteSuggestionPayload.serializer(), payload)
+            is VotingQueueUpdatedPayload -> proto.encodeToByteArray(VotingQueueUpdatedPayload.serializer(), payload)
+            is PlayWinningCandidatePayload -> proto.encodeToByteArray(PlayWinningCandidatePayload.serializer(), payload)
+            is ListPublicRoomsPayload -> proto.encodeToByteArray(ListPublicRoomsPayload.serializer(), payload)
+            is PublicRoomsPayload -> proto.encodeToByteArray(PublicRoomsPayload.serializer(), payload)
+            is UpdateRoomVisibilityPayload -> proto.encodeToByteArray(UpdateRoomVisibilityPayload.serializer(), payload)
+            is UpdateBlocklistPayload -> proto.encodeToByteArray(UpdateBlocklistPayload.serializer(), payload)
+            // Server-outbound payload encoding support
+            is ServerCapabilities -> proto.encodeToByteArray(ServerCapabilities.serializer(), payload)
+            is RoomCreatedPayload -> proto.encodeToByteArray(RoomCreatedPayload.serializer(), payload)
+            is JoinRequestPayload -> proto.encodeToByteArray(JoinRequestPayload.serializer(), payload)
+            is JoinApprovedPayload -> proto.encodeToByteArray(JoinApprovedPayload.serializer(), payload)
+            is JoinRejectedPayload -> proto.encodeToByteArray(JoinRejectedPayload.serializer(), payload)
+            is UserJoinedPayload -> proto.encodeToByteArray(UserJoinedPayload.serializer(), payload)
+            is UserLeftPayload -> proto.encodeToByteArray(UserLeftPayload.serializer(), payload)
+            is BufferWaitPayload -> proto.encodeToByteArray(BufferWaitPayload.serializer(), payload)
+            is BufferCompletePayload -> proto.encodeToByteArray(BufferCompletePayload.serializer(), payload)
+            is ErrorPayload -> proto.encodeToByteArray(ErrorPayload.serializer(), payload)
+            is HostChangedPayload -> proto.encodeToByteArray(HostChangedPayload.serializer(), payload)
+            is KickedPayload -> proto.encodeToByteArray(KickedPayload.serializer(), payload)
+            is SyncStatePayload -> proto.encodeToByteArray(SyncStatePayload.serializer(), payload)
+            is PongPayload -> proto.encodeToByteArray(PongPayload.serializer(), payload)
+            is ReconnectedPayload -> proto.encodeToByteArray(ReconnectedPayload.serializer(), payload)
+            is UserReconnectedPayload -> proto.encodeToByteArray(UserReconnectedPayload.serializer(), payload)
+            is UserDisconnectedPayload -> proto.encodeToByteArray(UserDisconnectedPayload.serializer(), payload)
+            is SuggestionReceivedPayload -> proto.encodeToByteArray(SuggestionReceivedPayload.serializer(), payload)
+            is SuggestionApprovedPayload -> proto.encodeToByteArray(SuggestionApprovedPayload.serializer(), payload)
+            is SuggestionRejectedPayload -> proto.encodeToByteArray(SuggestionRejectedPayload.serializer(), payload)
             else -> ByteArray(0)
         }
 

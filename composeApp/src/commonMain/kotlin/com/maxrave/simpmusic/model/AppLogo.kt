@@ -114,31 +114,43 @@ object AppLogos {
         ),
         AppLogo(
             id = "prvn_logo_16",
-            name = "V10 — Liquid Glass (Special)",
-            sheet = "Sheet 2 — Recent Concepts",
-            isSpecial = true,
+            name = "V11 — Cosmic",
+            sheet = "Sheet 2 — Additional Concepts",
             drawable = Res.drawable.prvn_logo_16,
         ),
         AppLogo(
             id = "prvn_logo_17",
-            name = "V11 — Cosmic",
-            sheet = "Sheet 2 — Recent Concepts",
-            drawable = Res.drawable.prvn_logo_17,
-        ),
-        AppLogo(
-            id = "prvn_logo_18",
             name = "V12 — Premium Metal",
-            sheet = "Sheet 2 — Recent Concepts",
-            drawable = Res.drawable.prvn_logo_18,
+            sheet = "Sheet 2 — Additional Concepts",
+            drawable = Res.drawable.prvn_logo_17,
         ),
     )
 
-    fun find(id: String): AppLogo {
-        // Support legacy v0.15 id mapping
-        val normalizedId = when (id) {
-            "prvn_logo_13_v14" -> DEFAULT_LOGO_ID
-            else -> id
+    fun migrateId(
+        id: String?,
+        fromVersion: String? = null,
+    ): String {
+        if (id.isNullOrBlank()) return DEFAULT_LOGO_ID
+        if ((fromVersion == null || fromVersion == "1") && id == "prvn_logo_13") {
+            return DEFAULT_LOGO_ID
         }
-        return ALL.find { it.id == normalizedId } ?: ALL.first { it.isDefault }
+        if (fromVersion == null || fromVersion == "1" || fromVersion == "2") {
+            when (id) {
+                "prvn_logo_13_v14" -> return DEFAULT_LOGO_ID
+                "prvn_logo_16" -> return "prvn_logo_06" // Unified Liquid Glass Special
+                "prvn_logo_17" -> return "prvn_logo_16" // V11 Cosmic shifted 17 -> 16
+                "prvn_logo_18" -> return "prvn_logo_17" // V12 Premium Metal shifted 18 -> 17
+            }
+        }
+        return when (id) {
+            "prvn_logo_13_v14" -> DEFAULT_LOGO_ID
+            "prvn_logo_18" -> "prvn_logo_17"
+            else -> if (ALL.any { it.id == id }) id else DEFAULT_LOGO_ID
+        }
+    }
+
+    fun find(id: String): AppLogo {
+        val canonicalId = migrateId(id)
+        return ALL.find { it.id == canonicalId } ?: ALL.first { it.isDefault }
     }
 }

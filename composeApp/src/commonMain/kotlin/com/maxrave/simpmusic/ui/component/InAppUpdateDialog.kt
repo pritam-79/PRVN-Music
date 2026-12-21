@@ -206,22 +206,12 @@ fun InAppUpdateDialog(
                     }
                 },
                 dismissButton = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { onOpenBrowser(update.tagName) }) {
-                            Text(
-                                stringResource(Res.string.open_in_browser),
-                                color = BrandCyan,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                        Spacer(Modifier.width(6.dp))
-                        TextButton(onClick = onDismiss) {
-                            Text(
-                                stringResource(Res.string.cancel),
-                                color = HighContrastTextSecondary,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
+                    TextButton(onClick = onDismiss) {
+                        Text(
+                            stringResource(Res.string.cancel),
+                            color = HighContrastTextSecondary,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                     }
                 },
             )

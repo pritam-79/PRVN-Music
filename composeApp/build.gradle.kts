@@ -76,9 +76,11 @@ kotlin {
             val koinBom = project.dependencies.platform(libs.koin.bom)
             implementation(composeBom)
             implementation(koinBom)
-            implementation(libs.commons.io)
         }
         androidMain.dependencies {
+            implementation(libs.commons.io)
+            implementation(libs.ui.tooling.preview)
+            api(libs.coil.network.okhttp)
             api(project.dependencies.platform(libs.koin.bom))
             api(libs.koin.android)
             implementation(libs.koin.androidx.compose)
@@ -124,11 +126,10 @@ kotlin {
             implementation(libs.compose.material3.adaptive)
             implementation(libs.compose.material.ripple)
 
-            implementation(libs.ui.tooling.preview)
-
             // Other module
             api(projects.common)
             api(projects.domain)
+            api(projects.ktorExt)
             implementation(projects.data)
 
             // Last.fm (gated: real scrobbler for full builds, no-op stub for FOSS builds).
@@ -141,6 +142,10 @@ kotlin {
             }
             // `api` for the same reason: :androidApp hands it the Discord application id at startup.
             api(projects.discord)
+            // ListenBrainz, Libre.fm, and teal.fm settings & scrobble account checks.
+            implementation(projects.listenbrainz)
+            implementation(projects.librefm)
+            implementation(projects.teal)
 
             // Navigation Compose
             implementation(libs.navigation.compose)
@@ -150,7 +155,7 @@ kotlin {
 
             // Coil
             api(libs.coil.compose)
-            api(libs.coil.network.okhttp)
+            api(libs.coil.network.core)
             api(libs.kmpalette.core)
             api(libs.kmpalette.network)
             implementation(libs.materialkolor)
@@ -191,6 +196,9 @@ kotlin {
             implementation(libs.kotlin.test)
         }
         jvmMain.dependencies {
+            implementation(libs.commons.io)
+            implementation(libs.ui.tooling.preview)
+            api(libs.coil.network.okhttp)
             // Desktop app entry (main.kt), jpackage/Conveyor
             // packaging, and tray icon live in :desktopApp per the
             // JetBrains 2026 KMP default structure. This module keeps the
@@ -201,9 +209,10 @@ kotlin {
             implementation(libs.native.tray)
             implementation(libs.nucleus.core.runtime)
             implementation(projects.mediaJvmUi)
-            // macOS: hand window drags to the Window Server (ui/component/MacWindowDrag.kt)
+            // Native desktop window handling: AppKit drags and Win32 borderless fullscreen.
             implementation(libs.jna)
-            // Login sync QR code
+            implementation(libs.jna.platform)
+            // QR codes
             implementation(libs.zxing.core)
         }
     }
@@ -870,12 +879,18 @@ buildkonfig {
                     "discordClientId",
                     properties.getProperty("DISCORD_CLIENT_ID") ?: "",
                 )
+                buildConfigField(
+                    STRING,
+                    "spotifyClientId",
+                    properties.getProperty("SPOTIFY_CLIENT_ID") ?: "",
+                )
             } catch (e: Exception) {
                 println("Failed to load secrets from local.properties: ${e.message}")
                 buildConfigField(STRING, "sentryDsn", "")
                 buildConfigField(STRING, "lastfmApiKey", "")
                 buildConfigField(STRING, "lastfmSecret", "")
                 buildConfigField(STRING, "discordClientId", "")
+                buildConfigField(STRING, "spotifyClientId", "")
             }
         } else {
             buildConfigField(STRING, "sentryDsn", "")
@@ -885,6 +900,7 @@ buildkonfig {
             buildConfigField(STRING, "lastfmSecret", "")
             // No Discord application either, so Rich Presence keeps going through kizzy.
             buildConfigField(STRING, "discordClientId", "")
+            buildConfigField(STRING, "spotifyClientId", "")
         }
     }
 }

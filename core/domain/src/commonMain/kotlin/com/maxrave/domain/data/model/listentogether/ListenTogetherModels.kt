@@ -51,13 +51,28 @@ data class RoomSuggestion(
     val fromUsername: String,
     val track: RoomTrack,
     val votes: Set<String> = emptySet(),
+    val fromUserId: String = "",
+    val submittedSeq: Long = 0L,
 ) {
     val voteCount: Int get() = votes.size
 }
 
+data class PublicRoomSummary(
+    val roomCode: String,
+    val roomName: String,
+    val hostUsername: String,
+    val memberCount: Int,
+    val currentTrackTitle: String,
+    val isPlaying: Boolean,
+    val roomPermission: String = "host_only",
+)
+
 data class ListenTogetherRoom(
     val connection: RoomConnection = RoomConnection.Disconnected,
     val roomCode: String? = null,
+    val roomName: String = "",
+    val isPublic: Boolean = false,
+    val publicRooms: List<PublicRoomSummary> = emptyList(),
     val selfUserId: String = "",
     val isHost: Boolean = false,
     val members: List<RoomMember> = emptyList(),
@@ -76,6 +91,7 @@ data class ListenTogetherRoom(
     val error: String? = null,
     val roomPermission: String = "host_only",
     val approvedControlUserIds: Set<String> = emptySet(),
+    val volume: Float = 1f,
 ) {
     val inRoom: Boolean get() = roomCode != null
     val isConnected: Boolean get() = connection is RoomConnection.Connected
