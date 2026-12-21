@@ -22,7 +22,22 @@ interface ListenTogetherRepository {
 
     fun disconnect()
 
-    fun createRoom(username: String)
+    fun createRoom(
+        username: String,
+        isPublic: Boolean = false,
+        roomName: String = "",
+    )
+
+    fun refreshPublicRooms(query: String = "")
+
+    fun updateRoomVisibility(
+        isPublic: Boolean,
+        roomName: String = "",
+    )
+
+    fun playWinningCandidate()
+
+    fun syncBlocklist(blockedUsernames: List<String>)
 
     fun joinRoom(
         roomCode: String,

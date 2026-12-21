@@ -72,6 +72,15 @@ object MessageTypes {
     const val GRANT_CONTROL = "grant_control"
     const val REVOKE_CONTROL = "revoke_control"
 
+    // PRVN Music community voting & room discovery extensions (Protobuf-additive)
+    const val VOTE_SUGGESTION = "vote_suggestion"
+    const val VOTING_QUEUE_UPDATED = "voting_queue_updated"
+    const val PLAY_WINNING_CANDIDATE = "play_winning_candidate"
+    const val LIST_PUBLIC_ROOMS = "list_public_rooms"
+    const val PUBLIC_ROOMS = "public_rooms"
+    const val UPDATE_ROOM_VISIBILITY = "update_room_visibility"
+    const val UPDATE_BLOCKLIST = "update_blocklist"
+
     /** The server's half of the handshake — see [CLIENT_CAPABILITIES]. */
     const val SERVER_CAPABILITIES = "server_capabilities"
 }
@@ -425,4 +434,65 @@ data class ServerCapabilities(
     @ProtoNumber(1) val supportsProtobuf: Boolean = false,
     @ProtoNumber(2) val supportsCompression: Boolean = false,
     @ProtoNumber(3) val serverVersion: String = "",
+)
+
+// ───────────────────────── PRVN community voting & room discovery ─────────────────────────
+
+@Serializable
+data class VoteSuggestionPayload(
+    @ProtoNumber(1) val suggestionId: String = "",
+    @ProtoNumber(2) val vote: Boolean = true,
+)
+
+@Serializable
+data class VotingCandidatePayload(
+    @ProtoNumber(1) val suggestionId: String = "",
+    @ProtoNumber(2) val fromUserId: String = "",
+    @ProtoNumber(3) val fromUsername: String = "",
+    @ProtoNumber(4) val trackInfo: TrackInfo? = null,
+    @ProtoNumber(5) val voterUserIds: List<String> = emptyList(),
+    @ProtoNumber(6) val submittedSeq: Long = 0L,
+)
+
+@Serializable
+data class VotingQueueUpdatedPayload(
+    @ProtoNumber(1) val candidates: List<VotingCandidatePayload> = emptyList(),
+)
+
+@Serializable
+data class PlayWinningCandidatePayload(
+    @ProtoNumber(1) val trackId: String = "",
+)
+
+@Serializable
+data class ListPublicRoomsPayload(
+    @ProtoNumber(1) val query: String = "",
+)
+
+@Serializable
+data class PublicRoomSummaryPayload(
+    @ProtoNumber(1) val roomCode: String = "",
+    @ProtoNumber(2) val roomName: String = "",
+    @ProtoNumber(3) val hostUsername: String = "",
+    @ProtoNumber(4) val memberCount: Int = 0,
+    @ProtoNumber(5) val currentTrackTitle: String = "",
+    @ProtoNumber(6) val isPlaying: Boolean = false,
+    @ProtoNumber(7) val roomPermission: String = RoomPermissions.HOST_ONLY,
+)
+
+@Serializable
+data class PublicRoomsPayload(
+    @ProtoNumber(1) val rooms: List<PublicRoomSummaryPayload> = emptyList(),
+)
+
+@Serializable
+data class UpdateRoomVisibilityPayload(
+    @ProtoNumber(1) val isPublic: Boolean = false,
+    @ProtoNumber(2) val roomName: String = "",
+    @ProtoNumber(3) val roomPermission: String = RoomPermissions.HOST_ONLY,
+)
+
+@Serializable
+data class UpdateBlocklistPayload(
+    @ProtoNumber(1) val blockedUsernames: List<String> = emptyList(),
 )

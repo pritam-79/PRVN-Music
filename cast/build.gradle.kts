@@ -53,11 +53,11 @@ dependencies {
     implementation(libs.compose.material3.lib)
     implementation(libs.compose.ui)
 
-    // Media3 Cast — CastPlayer wraps the local Player for seamless local/remote switching.
+    // Media3 Cast â€” CastPlayer wraps the local Player for seamless local/remote switching.
     implementation(libs.media3.cast)
     implementation(libs.media3.common)
 
-    // Google Cast (Play Services) — CastContext, CastOptionsProvider, MediaRouteButton wiring.
+    // Google Cast (Play Services) â€” CastContext, CastOptionsProvider, MediaRouteButton wiring.
     implementation(libs.play.services.cast.framework)
     implementation(libs.androidx.mediarouter)
 

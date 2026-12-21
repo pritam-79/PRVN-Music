@@ -48,7 +48,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.koin.android.ext.android.inject
 import org.koin.core.context.loadKoinModules
-import org.koin.core.context.unloadKoinModules
 import org.koin.dsl.module
 import org.simpmusic.crashlytics.pushPlayerError
 import android.net.Uri
@@ -61,8 +60,12 @@ import java.util.concurrent.TimeUnit
 // Process-wide, so a recreated activity (rotation, theme change) does not count as opening the app.
 private var lastLibrarySyncAt = 0L
 
+// Process-wide: SharedViewModel lives for the process, so subsequent activities increment app opens in onCreate.
+private var activityCount = 0
+
 @Suppress("DEPRECATION")
 class MainActivity : AppCompatActivity(), EasyPermissions.PermissionCallbacks {
+    private val isFirstActivity = ++activityCount == 1
     val viewModel: SharedViewModel by inject()
     val mediaPlayerHandler by inject<MediaPlayerHandler>()
     val dataStoreManager: DataStoreManager by inject()
@@ -93,7 +96,13 @@ class MainActivity : AppCompatActivity(), EasyPermissions.PermissionCallbacks {
         startMusicService()
         // Every return to the screen asks; the pass itself runs at most once a day.
         viewModel.runSmartDownloadsIfDue()
+        viewModel.runPlaylistUpdatesIfDue()
         syncLibraryIfDue()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.onResumeRefreshUpdateState()
     }
 
     // ponytail: a fixed 5-minute gap between app-open rounds, since a computer that is off costs a
@@ -132,9 +141,8 @@ class MainActivity : AppCompatActivity(), EasyPermissions.PermissionCallbacks {
                 single<AppCompatActivity> { this@MainActivity }
             },
         )
-        // Recreate view model to fix the issue of view model not getting data from the service
-        unloadKoinModules(viewModelModule)
-        loadKoinModules(viewModelModule)
+        // viewModelModule is loaded once by the Application to avoid leaking duplicate collectors.
+        if (!isFirstActivity) viewModel.countAppOpen()
         VersionManager.initialize()
         checkForUpdate()
         if (viewModel.recreateActivity.value || viewModel.isServiceRunning) {
@@ -326,7 +334,6 @@ class MainActivity : AppCompatActivity(), EasyPermissions.PermissionCallbacks {
         if (shouldStopMusicService && shouldUnbind && isFinishing) {
             viewModel.isServiceRunning = false
         }
-        unloadKoinModules(viewModelModule)
         super.onDestroy()
         Logger.d("MainActivity", "onDestroy: ")
     }
@@ -348,6 +355,10 @@ class MainActivity : AppCompatActivity(), EasyPermissions.PermissionCallbacks {
                 when (type) {
                     is ToastType.ExplicitContent -> {
                         runBlocking { ComposeResUtils.getResString(ComposeResUtils.StringType.EXPLICIT_CONTENT_BLOCKED) }
+                    }
+
+                    is ToastType.NotDownloaded -> {
+                        runBlocking { ComposeResUtils.getResString(ComposeResUtils.StringType.OFFLINE_ONLY_NOT_DOWNLOADED) }
                     }
 
                     is ToastType.PlayerError -> {

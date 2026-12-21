@@ -3,10 +3,17 @@
 import org.apache.commons.io.FileUtils
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
+import org.jetbrains.compose.desktop.application.tasks.AbstractProguardTask
+import org.objectweb.asm.ClassReader
+import org.objectweb.asm.ClassWriter
 import java.net.URI
+import java.net.URLClassLoader
+import java.nio.file.FileSystems
+import java.nio.file.Files
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.jar.JarFile
 
 // desktopApp — JVM application module for SimpMusic Desktop.
 //
@@ -26,6 +33,13 @@ import java.time.format.DateTimeFormatter
 // Refs:
 //   https://blog.jetbrains.com/kotlin/2026/05/new-kmp-default-structure/
 //   https://github.com/HaroonBsf/kmp-conveyor-template
+// ASM recomputes the stack maps ProGuard writes wrong (Guardsquare/proguard#443).
+// Build time only: nothing from it ships in the app.
+buildscript {
+    repositories { mavenCentral() }
+    dependencies { classpath("org.ow2.asm:asm:9.10.1") }
+}
+
 plugins {
     // Order matters: per the Bifrost reference (a known-good Conveyor 2.0
     // + KMP setup), `conveyor` must apply BEFORE `kotlin.multiplatform`.
@@ -128,9 +142,9 @@ tasks.named<hydraulic.conveyor.gradle.WriteConveyorConfigTask>("writeConveyorCon
     doLast {
         destination.get().asFile.appendText(
             """
-            |app.fsname = simpmusic
-            |app.display-name = SimpMusic
-            |app.rdns-name = com.maxrave.simpmusic
+            |app.fsname = prvn-music
+            |app.display-name = PRVN Music
+            |app.rdns-name = com.prvn.music
             |
             |// Override the Gradle-detected classpath with the ProGuard'd
             |// jar directory. Conveyor expands a directory entry to every
@@ -167,7 +181,9 @@ compose.desktop {
             }
             targetFormats(*listTarget.toTypedArray())
             modules("jdk.unsupported")
-            packageName = "SimpMusic"
+            packageName = "PRVN Music"
+            description = "PRVN Music — Developed by Pritam (pritam-79)"
+            vendor = "Pritam"
             macOS {
                 val formatedDate =
                     Instant.now().let {
@@ -195,9 +211,10 @@ compose.desktop {
                             <key>CFBundleTypeRole</key>
                             <string>Viewer</string>
                             <key>CFBundleURLName</key>
-                            <string>com.maxrave.simpmusic.deeplink</string>
+                            <string>com.prvn.music.deeplink</string>
                             <key>CFBundleURLSchemes</key>
                             <array>
+                                <string>prvnmusic</string>
                                 <string>simpmusic</string>
                             </array>
                         </dict>
@@ -411,14 +428,14 @@ tasks.register("packageConveyorAppImage") {
             """[Desktop Entry]
             |Type=Application
             |Version=1.0
-            |Name=SimpMusic
-            |Comment=SimpMusic v$versionName - FOSS YouTube Music Client
-            |Exec=bin/simpmusic %u
-            |Icon=simpmusic
+            |Name=PRVN Music
+            |Comment=PRVN Music v$versionName - Developed by Pritam
+            |Exec=bin/prvn-music %u
+            |Icon=prvn-music
             |Terminal=false
             |Categories=Audio;AudioVideo;
-            |StartupWMClass=SimpMusic
-            |MimeType=x-scheme-handler/simpmusic;x-scheme-handler/wordbyword;
+            |StartupWMClass=PRVN Music
+            |MimeType=x-scheme-handler/prvnmusic;x-scheme-handler/simpmusic;x-scheme-handler/wordbyword;
             |
             """.trimMargin(),
         )
@@ -576,6 +593,89 @@ tasks.register("buildWindowsMsix") {
 
 tasks.withType<AbstractJPackageTask>().configureEach {
     notCompatibleWithConfigurationCache("Compose Desktop JPackage tasks are not yet compatible with configuration cache")
+}
+
+// Strip signed jar META-INF signatures and rebuild stack maps corrupted by ProGuard on Java 25 bytecode.
+tasks.withType<AbstractProguardTask>().configureEach {
+    val outputDir = destinationDir
+    doLast {
+        fun refusedClasses(jar: File): List<String> =
+            URLClassLoader(arrayOf(jar.toURI().toURL()), ClassLoader.getPlatformClassLoader()).use { loader ->
+                JarFile(jar).use { zip ->
+                    zip
+                        .entries()
+                        .asSequence()
+                        .map { it.name }
+                        .filter { it.endsWith(".class") && !it.startsWith("META-INF/") && !it.endsWith("module-info.class") }
+                        .map { it.removeSuffix(".class") }
+                        .filter { name ->
+                            try {
+                                Class.forName(name.replace('/', '.'), false, loader).declaredMethods
+                                false
+                            } catch (_: VerifyError) {
+                                true
+                            } catch (_: Throwable) {
+                                false
+                            }
+                        }.toList()
+                }
+            }
+
+        fun rebuiltFrames(
+            jar: File,
+            classes: List<String>,
+        ): Map<String, ByteArray> =
+            URLClassLoader(arrayOf(jar.toURI().toURL()), ClassLoader.getPlatformClassLoader()).use { loader ->
+                classes.associateWith { name ->
+                    val writer =
+                        object : ClassWriter(ClassWriter.COMPUTE_FRAMES) {
+                            override fun getCommonSuperClass(
+                                type1: String,
+                                type2: String,
+                            ): String {
+                                val first = Class.forName(type1.replace('/', '.'), false, loader)
+                                val second = Class.forName(type2.replace('/', '.'), false, loader)
+                                if (first.isAssignableFrom(second)) return type1
+                                if (second.isAssignableFrom(first)) return type2
+                                if (first.isInterface || second.isInterface) return "java/lang/Object"
+                                var common = first
+                                do {
+                                    common = common.superclass
+                                } while (!common.isAssignableFrom(second))
+                                return common.name.replace('.', '/')
+                            }
+                        }
+                    val original = checkNotNull(loader.getResourceAsStream("$name.class")).use { it.readBytes() }
+                    ClassReader(original).accept(writer, ClassReader.SKIP_FRAMES)
+                    writer.toByteArray()
+                }
+            }
+
+        val signatureFile = Regex("""(?i).+\.(SF|RSA|DSA|EC)|SIG-.*""")
+        outputDir.get().asFile.listFiles { file -> file.extension == "jar" }?.forEach { jar ->
+            FileSystems.newFileSystem(jar.toPath()).use { zip ->
+                val root = zip.getPath("/")
+                val signatures =
+                    Files.walk(root.resolve("META-INF")).use { walk ->
+                        walk.filter { Files.isRegularFile(it) && signatureFile.matches(it.fileName.toString()) }.toList()
+                    }
+                signatures.forEach(Files::delete)
+                logger.lifecycle("Signature files removed from ${jar.name}: ${signatures.joinToString { it.fileName.toString() }.ifEmpty { "none" }}")
+            }
+            val refused = refusedClasses(jar)
+            if (refused.isNotEmpty()) {
+                val rebuilt = rebuiltFrames(jar, refused)
+                FileSystems.newFileSystem(jar.toPath()).use { zip ->
+                    rebuilt.forEach { (name, bytes) -> Files.write(zip.getPath("$name.class"), bytes) }
+                }
+                val stillRefused = refusedClasses(jar)
+                check(stillRefused.isEmpty()) {
+                    "The JVM still refuses these classes in ${jar.name} after their stack maps were rebuilt: $stillRefused"
+                }
+            }
+            logger.lifecycle("Stack maps rebuilt in ${jar.name}: ${refused.joinToString().ifEmpty { "none" }}")
+        }
+    }
 }
 
 private fun downloadFile(

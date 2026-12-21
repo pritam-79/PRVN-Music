@@ -44,7 +44,7 @@ class SleepFadeAudioProcessor(
      * be consulted again until the next flush — by which point the sleep timer has already stopped
      * playback. The full-gain path below is cheap enough to keep it in place permanently.
      */
-    override fun isActive(): Boolean = true
+    override fun isActive(): Boolean = super.isActive()
 
     override fun queueInput(inputBuffer: ByteBuffer) {
         val remaining = inputBuffer.remaining()

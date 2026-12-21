@@ -1,11 +1,11 @@
 {
   "product": "PRVN Music",
-  "version": "0.16",
-  "versionCode": 20,
+  "version": "17.0",
+  "versionCode": 23,
   "applicationId": "com.prvn.music",
-  "updatedAt": "2026-11-22T23:45:00Z",
+  "updatedAt": "2026-12-20T22:45:00Z",
   "primaryDefaultLogoId": "prvn_logo_01",
-  "totalLogos": 18,
+  "totalLogos": 17,
   "defaultLogo": {
     "id": "prvn_logo_01",
     "displayName": "V1 — Minimal Neon",
@@ -272,10 +272,10 @@
     },
     {
       "id": "prvn_logo_16",
-      "displayName": "V10 — Liquid Glass (Special)",
-      "sheet": "Sheet 2 — Recent Concepts",
+      "displayName": "V11 — Cosmic",
+      "sheet": "Sheet 2 — Additional Concepts",
       "isDefault": false,
-      "isSpecial": true,
+      "isSpecial": false,
       "launcherAlias": "com.prvn.music.MainActivityAliasLogo16",
       "assets": {
         "master": "assets/branding/logos/prvn_logo_16/master.png",
@@ -289,8 +289,8 @@
     },
     {
       "id": "prvn_logo_17",
-      "displayName": "V11 — Cosmic",
-      "sheet": "Sheet 2 — Recent Concepts",
+      "displayName": "V12 — Premium Metal",
+      "sheet": "Sheet 2 — Additional Concepts",
       "isDefault": false,
       "isSpecial": false,
       "launcherAlias": "com.prvn.music.MainActivityAliasLogo17",
@@ -302,23 +302,6 @@
         "composeResource": "composeApp/src/commonMain/composeResources/drawable/prvn_logo_17.png",
         "androidMipmap": "androidApp/src/main/res/mipmap-*/ic_launcher_prvn_logo_17.png",
         "adaptiveXml": "androidApp/src/main/res/mipmap-anydpi-v26/ic_launcher_prvn_logo_17.xml"
-      }
-    },
-    {
-      "id": "prvn_logo_18",
-      "displayName": "V12 — Premium Metal",
-      "sheet": "Sheet 2 — Recent Concepts",
-      "isDefault": false,
-      "isSpecial": false,
-      "launcherAlias": "com.prvn.music.MainActivityAliasLogo18",
-      "assets": {
-        "master": "assets/branding/logos/prvn_logo_18/master.png",
-        "size1024": "assets/branding/logos/prvn_logo_18/logo_1024.png",
-        "size512": "assets/branding/logos/prvn_logo_18/logo_512.png",
-        "thumb96": "assets/branding/logos/prvn_logo_18/thumb_96.png",
-        "composeResource": "composeApp/src/commonMain/composeResources/drawable/prvn_logo_18.png",
-        "androidMipmap": "androidApp/src/main/res/mipmap-*/ic_launcher_prvn_logo_18.png",
-        "adaptiveXml": "androidApp/src/main/res/mipmap-anydpi-v26/ic_launcher_prvn_logo_18.xml"
       }
     }
   ]

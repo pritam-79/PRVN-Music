@@ -12,6 +12,8 @@ import java.security.MessageDigest
 
 private const val TAG = "InstallApkJvm"
 
+actual fun getDeviceAbis(): List<String> = emptyList()
+
 actual fun installDownloadedApk(filePath: String): Boolean {
     return try {
         val file = File(filePath)

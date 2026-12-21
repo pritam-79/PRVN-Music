@@ -37,31 +37,31 @@ actual class Extractor {
 
     actual fun newPipePlayer(videoId: String): List<Pair<Int, String>> {
         // Three attempts, kept separate on purpose. PipePipe's own local-then-server fallback lives
-        // inside a single StreamInfo call and only fires when the local decoder THROWS — but the
+        // inside a single StreamInfo call and only fires when the local decoder THROWS â€” but the
         // failure that actually happens is a stale player table, where the signature is well-formed
         // and merely rejected by the CDN. Nothing throws, so the server tier is never asked, and a
         // 403 used to skip straight to BravePipe. Driving the two as separate attempts is what
         // stops that jump.
 
-        // Tier 1 — ciphers solved locally.
+        // Tier 1 â€” ciphers solved locally.
         // Re-registered every time: PipePipe drops the local decoder for good the first time it
         // throws, and the getter is package-private so its state cannot be read from here. Setting
         // it again turns "disabled forever" into "skipped for one track".
         YoutubeApiDecoder.setLocalDecoder(faradayDecoder)
         pipePipeStreams(videoId, LOCAL_TIER)?.let { return it }
 
-        // Tier 2 — same extractor with no local decoder at all, so every challenge is solved at
+        // Tier 2 â€” same extractor with no local decoder at all, so every challenge is solved at
         // api.pipepipe.dev. This is the tier a 403 from tier 1 must reach.
         //
         // Clearing it is what `setLocalDecoder(null)` does: both call sites read the field and
-        // null-check it before use — `decodeBatch` and `getPlayerMetadata` each branch straight to
+        // null-check it before use â€” `decodeBatch` and `getPlayerMetadata` each branch straight to
         // the API path when it is absent (verified in the bytecode of the pinned f8982ca9e7 jar).
         // PipePipe's own `disableLocalDecoder` does exactly this but is private, which is why it
         // cannot simply be called from here.
         YoutubeApiDecoder.setLocalDecoder(null)
         pipePipeStreams(videoId, REMOTE_TIER)?.let { return it }
 
-        // Tier 3 — a different extractor entirely.
+        // Tier 3 â€” a different extractor entirely.
         return braveStreams(videoId)
     }
 
@@ -85,7 +85,7 @@ actual class Extractor {
         }.getOrNull()
             ?.takeIf { it.isNotEmpty() }
             ?.also {
-                ExtractSource.record(videoId, "PipePipe · $tier · live")
+                ExtractSource.record(videoId, "PipePipe Â· $tier Â· live")
                 Logger.d(TAG, "live HLS from PipePipe[$tier] for $videoId")
             }
 
@@ -97,7 +97,7 @@ actual class Extractor {
         }.getOrNull()
             ?.takeIf { it.isNotEmpty() }
             ?.also {
-                ExtractSource.record(videoId, "BravePipe · live")
+                ExtractSource.record(videoId, "BravePipe Â· live")
                 Logger.d(TAG, "live HLS from BravePipe for $videoId")
             }
 
@@ -130,7 +130,7 @@ actual class Extractor {
                 return null
             }
             val label = if (tier == LOCAL_TIER) faradayDecoder.lastOutcomeLabel else REMOTE_TIER
-            ExtractSource.record(videoId, "PipePipe · $label")
+            ExtractSource.record(videoId, "PipePipe Â· $label")
             Logger.d(TAG, "extract source=PipePipe[$tier] itags=${pipeResult.map { it.first }} for $videoId")
             return pipeResult
         } catch (e: Throwable) {
@@ -156,31 +156,24 @@ actual class Extractor {
         }.getOrElse { emptyList() }
 
     actual fun mergeAudioVideoDownload(filePath: String): DownloadProgress {
-        val command =
-            listOf(
-                "-i",
-                ("$filePath.mp4"),
-                "-i",
-                ("$filePath.webm"),
-                "-c:v",
-                "copy",
-                "-c:a",
-                "aac",
-                "-map",
-                "0:v:0",
-                "-map",
-                "1:a:0",
-                "-shortest",
-                "$filePath-SimpMusic.mp4",
-            ).joinToString(" ")
-
-        if (FileSystem.SYSTEM.exists("$filePath-SimpMusic.mp4".toPath())) {
-            FileSystem.SYSTEM.delete("$filePath-SimpMusic.mp4".toPath())
-        }
-
         val session =
-            FFmpegKit.execute(
-                command,
+            FFmpegKit.executeWithArguments(
+                arrayOf(
+                    "-i",
+                    "$filePath.mp4",
+                    "-i",
+                    "$filePath.webm",
+                    "-c:v",
+                    "copy",
+                    "-c:a",
+                    "aac",
+                    "-map",
+                    "0:v:0",
+                    "-map",
+                    "1:a:0",
+                    "-shortest",
+                    "$filePath-SimpMusic.mp4",
+                ),
             )
         if (ReturnCode.isSuccess(session.returnCode)) {
             // SUCCESS
@@ -222,28 +215,15 @@ actual class Extractor {
         filePath: String,
         track: SongItem,
     ): DownloadProgress {
-        val command =
-            listOf(
-                "-i",
-                ("$filePath.webm"),
-                "-q:a 0",
-                "$filePath.mp3",
-            ).joinToString(" ")
-
-        try {
-            if (FileSystem.SYSTEM.exists("$filePath.mp3".toPath())) {
-                FileSystem.SYSTEM.delete("$filePath.mp3".toPath())
-            }
-            if (FileSystem.SYSTEM.exists("$filePath-simpmusic.mp3".toPath())) {
-                FileSystem.SYSTEM.delete("$filePath-simpmusic.mp3".toPath())
-            }
-        } catch (e: IOException) {
-            e.printStackTrace()
-        }
-
         val session =
-            FFmpegKit.execute(
-                command,
+            FFmpegKit.executeWithArguments(
+                arrayOf(
+                    "-i",
+                    "$filePath.webm",
+                    "-q:a",
+                    "0",
+                    "$filePath.mp3",
+                ),
             )
         if (ReturnCode.isSuccess(session.returnCode)) {
             // SUCCESS
@@ -275,27 +255,31 @@ actual class Extractor {
             return (DownloadProgress.failed("Error"))
         }
 
-        val commandInject =
-            listOf(
-                "-i",
-                "$filePath.mp3",
-                "-i $filePath.jpg",
-                "-map 0:a",
-                "-map 1:v",
-                "-c copy",
-                "-id3v2_version 3",
-                "-metadata",
-                "title=\"${track.title}\"",
-                "-metadata",
-                "artist=\"${track.artists.joinToString(", ") { it.name }}\"",
-                "-metadata",
-                "album=\"${track.album?.name ?: track.title}\"",
-                "-disposition:v:0 attached_pic",
-                "$filePath-simpmusic.mp3",
-            ).joinToString(" ")
         val sessionInject =
-            FFmpegKit.execute(
-                commandInject,
+            FFmpegKit.executeWithArguments(
+                arrayOf(
+                    "-i",
+                    "$filePath.mp3",
+                    "-i",
+                    "$filePath.jpg",
+                    "-map",
+                    "0:a",
+                    "-map",
+                    "1:v",
+                    "-c",
+                    "copy",
+                    "-id3v2_version",
+                    "3",
+                    "-metadata",
+                    "title=${track.title}",
+                    "-metadata",
+                    "artist=${track.artists.joinToString(", ") { it.name }}",
+                    "-metadata",
+                    "album=${track.album?.name ?: track.title}",
+                    "-disposition:v:0",
+                    "attached_pic",
+                    "$filePath-simpmusic.mp3",
+                ),
             )
         if (ReturnCode.isSuccess(sessionInject.returnCode)) {
             // SUCCESS

@@ -26,7 +26,7 @@ val listenTogetherModule =
     module {
         single {
             ListenTogetherClient(
-                clientVersion = "SimpMusic",
+                clientVersion = "PRVNMusic-17.0",
                 userAgent = get<AppIdentity>().userAgent,
                 // Read per connection attempt, so a server changed in settings applies next time.
                 serverUrl = {
@@ -52,6 +52,7 @@ val listenTogetherModule =
                 repository = get(),
                 session = get(),
                 handler = get(),
+                dataStoreManager = get(),
                 scope = get<CoroutineScope>(named(Config.SERVICE_SCOPE)),
             ).also { it.start() }
         }

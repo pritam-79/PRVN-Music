@@ -6,6 +6,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -208,7 +209,7 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
-        <!-- Dynamic Launcher Icon Aliases for PRVN Music 18 Official Logo Collection -->
+        <!-- Dynamic Launcher Icon Aliases for PRVN Music 17 Unique Official Logo Collection -->
         <!-- Default Launcher Icon: V1 — Minimal Neon (enabled="true") -->
         <activity-alias
             android:name="${applicationId}.MainActivityAliasLogo01"
@@ -482,22 +483,6 @@
             </intent-filter>
         </activity-alias>
 
-        <activity-alias
-            android:name="${applicationId}.MainActivityAliasLogo18"
-            android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher_prvn_logo_18"
-            android:roundIcon="@mipmap/ic_launcher_round_prvn_logo_18"
-            android:label="@string/app_name"
-            android:enabled="false"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-                <category android:name="android.intent.category.APP_MUSIC" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity-alias>
-
         <provider
             android:name="androidx.startup.InitializationProvider"
             android:authorities="${applicationId}.androidx-startup"
@@ -545,7 +530,7 @@
         </service>
         <service
             android:name="com.maxrave.media3.service.download.MusicDownloadService"
-            android:exported="true"
+            android:exported="false"
             android:foregroundServiceType="dataSync">
             <intent-filter>
                 <action android:name="androidx.media3.exoplayer.downloadService.action.RESTART" />

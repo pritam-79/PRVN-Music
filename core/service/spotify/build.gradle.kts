@@ -63,6 +63,7 @@ kotlin {
 
                 implementation(libs.common)
                 implementation(projects.common)
+                implementation(libs.okio)
 
                 implementation(libs.logging)
             }
@@ -76,7 +77,6 @@ kotlin {
 
         androidMain {
             dependencies {
-                implementation(libs.kotlin.onetimepassword)
             }
         }
 
@@ -92,7 +92,6 @@ kotlin {
 
         jvmMain {
             dependencies {
-                implementation(libs.kotlin.onetimepassword)
             }
         }
     }

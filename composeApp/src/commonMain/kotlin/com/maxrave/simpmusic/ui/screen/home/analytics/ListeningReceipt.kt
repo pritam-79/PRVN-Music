@@ -45,6 +45,13 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.maxrave.domain.data.entities.SongEntity
 import com.maxrave.domain.extension.now
 import com.maxrave.simpmusic.ui.component.EntryCard
@@ -93,6 +100,7 @@ internal data class ListeningReceipt(
     val lines: List<ReceiptLine>,
     val topSong: String?,
     val topArtist: String?,
+    val topSongThumbnail: String? = null,
     val seed: Int,
     val showName: Boolean = true,
     val showListeningTime: Boolean = true,
@@ -237,7 +245,8 @@ private fun listeningReceipt(
             formatPeriodSpan(start, end)
         }
     val printedOn = remember { now().date }
-    val topSongTitle = top.firstOrNull()?.second?.title
+    val topSongEntity = top.firstOrNull()?.second
+    val topSongTitle = topSongEntity?.title
     val topArtistName = uiState.topArtists.data.orEmpty().firstOrNull()?.second?.name
     return ListeningReceipt(
         period = period,
@@ -246,6 +255,7 @@ private fun listeningReceipt(
         lines = top.map { (played, song) -> song.toReceiptLine(played.playCount) },
         topSong = topSongTitle,
         topArtist = topArtistName,
+        topSongThumbnail = topSongEntity?.thumbnails,
         seed = fnv1a(top.joinToString("|") { it.second.title }),
         showName = showName,
         showListeningTime = showListeningTime,
@@ -375,9 +385,9 @@ private fun ListeningReceiptPaper(
         )
         DashedRule()
         ReceiptRow(
-            qty = stringResource(Res.string.receipt_qty),
-            item = stringResource(Res.string.receipt_item),
-            amount = stringResource(Res.string.receipt_amount),
+            qty = "PLAYS",
+            item = "TRACK",
+            amount = "TIME",
             style = mono,
         )
         DashedRule()
@@ -390,27 +400,45 @@ private fun ListeningReceiptPaper(
             )
         }
         DashedRule()
-        SumRow(stringResource(Res.string.receipt_item_count), receipt.itemCount.toString(), mono)
+        SumRow("TOTAL PLAYS:", receipt.itemCount.toString(), mono)
         if (receipt.showListeningTime) {
-            SumRow(stringResource(Res.string.receipt_total), receiptTotal(receipt.totalSeconds), mono)
+            SumRow("LISTENING TIME:", receiptTotal(receipt.totalSeconds), mono)
         }
         DashedRule()
-        receipt.topSong?.let { song ->
-            Text(
-                text = "TOP SONG: ${song.uppercase()}",
-                modifier = Modifier.padding(top = 10.dp),
-                style = mono,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        receipt.topArtist?.let { artist ->
-            Text(
-                text = "TOP ARTIST: ${artist.uppercase()}",
-                style = mono,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (!receipt.topSongThumbnail.isNullOrBlank()) {
+                AsyncImage(
+                    model = ImageRequest.Builder(LocalPlatformContext.current)
+                        .data(receipt.topSongThumbnail)
+                        .crossfade(false)
+                        .build(),
+                    contentDescription = receipt.topSong ?: "Top track artwork",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(6.dp)),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                receipt.topSong?.let { song ->
+                    Text(
+                        text = "TOP SONG: ${song.uppercase()}",
+                        style = mono,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                receipt.topArtist?.let { artist ->
+                    Text(
+                        text = "TOP ARTIST: ${artist.uppercase()}",
+                        style = mono,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
         Text(
             text = stringResource(Res.string.receipt_thanks).uppercase(),

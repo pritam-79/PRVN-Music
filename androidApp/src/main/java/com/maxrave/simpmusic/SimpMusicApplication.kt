@@ -21,11 +21,14 @@ import com.maxrave.common.AppIdentity
 import com.maxrave.data.di.loader.loadAllModules
 import com.maxrave.domain.manager.DataStoreManager
 import com.maxrave.domain.repository.LibrarySyncPhoneRepository
+import com.maxrave.ktorext.network.applyAppNetwork
 import com.maxrave.logger.Logger
+import com.maxrave.simpmusic.carlights.carLightsModule
 import com.maxrave.simpmusic.di.viewModelModule
 import com.maxrave.simpmusic.service.backup.AutoBackupScheduler
 import com.maxrave.simpmusic.service.sync.LibrarySyncScheduler
 import com.maxrave.simpmusic.utils.NetworkFirstInterceptor
+import com.maxrave.simpmusic.utils.SmallerArtworkInterceptor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -61,7 +64,7 @@ class SimpMusicApplication :
         super.onCreate()
         // First, so the rest of startup reaches the App log too (Settings → Developer option).
         Logger.enableFileLogging(File(filesDir, "logs").path)
-        configCrashlytics(this, BuildKonfig.sentryDsn)
+        configCrashlytics(this, BuildKonfig.sentryDsn, isDevBuild = BuildConfig.DEBUG)
         configLastfm(BuildKonfig.lastfmApiKey, BuildKonfig.lastfmSecret)
         // Before Koin: DiscordRepository is created at start and reads which login this build uses.
         configDiscord(BuildKonfig.discordClientId)
@@ -74,9 +77,11 @@ class SimpMusicApplication :
                     versionName = BuildConfig.VERSION_NAME,
                     platform = "Android ${Build.VERSION.RELEASE}",
                     isDevBuild = BuildConfig.DEBUG,
+                    spotifyClientId = BuildKonfig.spotifyClientId,
                 ),
             )
             loadKoinModules(viewModelModule)
+            loadKoinModules(carLightsModule)
         }
         // provide custom configuration
         val workConfig =
@@ -102,9 +107,16 @@ class SimpMusicApplication :
         // Verify and synchronize active launcher icon alias state with persisted preference
         applicationScope.launch {
             try {
-                val savedIconFlow = dataStoreManager.getString("selected_app_icon")
-                val iconId = savedIconFlow.firstOrNull() ?: com.maxrave.simpmusic.model.AppLogos.DEFAULT_LOGO_ID
-                com.maxrave.simpmusic.expect.setLauncherIcon(iconId)
+                val savedIcon = dataStoreManager.getString("selected_app_icon").firstOrNull()
+                val iconVer = dataStoreManager.getString("app_icon_version").firstOrNull()
+                val migratedId = com.maxrave.simpmusic.model.AppLogos.migrateId(savedIcon, fromVersion = iconVer)
+                if (savedIcon != null && (iconVer != "3" || migratedId != savedIcon)) {
+                    dataStoreManager.putString("selected_app_icon", migratedId)
+                    dataStoreManager.putString("app_icon_version", "3")
+                }
+                if (com.maxrave.simpmusic.expect.getActiveLauncherIcon() != migratedId) {
+                    com.maxrave.simpmusic.expect.setLauncherIcon(migratedId)
+                }
             } catch (e: Exception) {
                 Logger.w("SimpMusicApplication", "Launcher icon synchronization check: ${e.message}")
             }
@@ -147,11 +159,12 @@ class SimpMusicApplication :
             ImageLoader
                 .Builder(context)
                 .components {
+                    add(SmallerArtworkInterceptor())
                     add(NetworkFirstInterceptor { imageLoader })
                     add(
                         OkHttpNetworkFetcherFactory(
                             callFactory = {
-                                OkHttpClient()
+                                OkHttpClient.Builder().applyAppNetwork().build()
                             },
                         ),
                     )

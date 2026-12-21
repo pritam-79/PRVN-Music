@@ -41,9 +41,13 @@ internal fun isNewerRelease(
     tag: String,
 ): Boolean {
     val release = tag.trim().removePrefix("v")
+    if (release == current) return false
     val comparison = compareVersions(current, release)
     if (comparison < 0) return true
     if (comparison > 0) return false
+    val currentPre = current.contains("-beta", ignoreCase = true) || current.contains("-alpha", ignoreCase = true) || current.contains("-rc", ignoreCase = true)
+    val releasePre = release.contains("-beta", ignoreCase = true) || release.contains("-alpha", ignoreCase = true) || release.contains("-rc", ignoreCase = true)
+    if (currentPre && !releasePre) return true
     return release.contains("-hf") && !current.contains("-hf")
 }
 

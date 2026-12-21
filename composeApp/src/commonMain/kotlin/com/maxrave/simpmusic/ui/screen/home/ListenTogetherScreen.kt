@@ -37,11 +37,17 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import coil3.compose.AsyncImage
+import com.maxrave.domain.data.model.listentogether.PublicRoomSummary
+import com.maxrave.domain.data.model.searchResult.songs.SongsResult
+import com.maxrave.simpmusic.ui.theme.LocalReducedMotion
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -188,6 +194,7 @@ fun ListenTogetherScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val displayName by viewModel.displayName.collectAsStateWithLifecycle()
     val codeInput by viewModel.roomCodeInput.collectAsStateWithLifecycle()
+    val configuredServer by viewModel.configuredServerUrl.collectAsStateWithLifecycle()
     val clipboard = LocalClipboardManager.current
     var managing by remember { mutableStateOf<RoomMember?>(null) }
 
@@ -266,7 +273,7 @@ fun ListenTogetherScreen(
                         // this column and takes part in no measurement, so nothing else pushes down for it.
                         Spacer(Modifier.height(BACK_BUTTON_STRIP))
                         TitleBlock(inRoom = state.inRoom)
-                        ConnectionLine(state.connection, viewModel::connect, viewModel::disconnect)
+                        ConnectionLine(state.connection, configuredServer, viewModel::connect, viewModel::disconnect)
                         AnimatedVisibility(visible = state.inRoom) {
                             RoomCodePoster(state, copyCode, shareCode)
                         }
@@ -310,7 +317,7 @@ fun ListenTogetherScreen(
             ) {
                 Spacer(Modifier.height(BACK_BUTTON_STRIP))
                 TitleBlock(inRoom = state.inRoom)
-                ConnectionLine(state.connection, viewModel::connect, viewModel::disconnect)
+                ConnectionLine(state.connection, configuredServer, viewModel::connect, viewModel::disconnect)
                 AnimatedVisibility(visible = state.inRoom) {
                     RoomCodePoster(state, copyCode, shareCode)
                 }
@@ -386,12 +393,15 @@ private fun ColumnScope.WorkArea(
                     JoinRequests(state.joinRequests, viewModel::approveJoin, viewModel::rejectJoin)
                 }
             }
+            RoomSuggestSearchCard(viewModel = viewModel)
             AnimatedVisibility(visible = state.suggestions.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Suggestions(
                         suggestions = state.suggestions,
                         selfId = state.selfUserId,
                         isHost = state.isHost,
+                        canControl = state.canControlPlayback,
+                        onPlayWinner = viewModel::playWinningCandidate,
                         onVote = viewModel::voteSuggestion,
                         onApprove = viewModel::approveSuggestion,
                         onReject = viewModel::rejectSuggestion,
@@ -399,6 +409,23 @@ private fun ColumnScope.WorkArea(
                 }
             }
             if (state.isHost) {
+                Surface {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Public Discovery", style = typo().bodyMedium, color = MaterialTheme.colorScheme.onBackground)
+                            Text(
+                                if (state.isPublic) "Listed in active public rooms" else "Private (invite / code only)",
+                                style = typo().bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = state.isPublic, onCheckedChange = viewModel::toggleRoomVisibility)
+                    }
+                }
                 RoomPermissionsCard(
                     currentPermission = state.roomPermission,
                     onPermissionSelect = viewModel::setRoomPermission,
@@ -419,7 +446,16 @@ private fun ColumnScope.WorkArea(
         }
 
         else -> {
+            val isPublic by viewModel.isPublicRoom.collectAsStateWithLifecycle()
+            val roomNameInput by viewModel.roomNameInput.collectAsStateWithLifecycle()
             NameField(displayName, viewModel::onDisplayNameChange)
+
+            RoomVisibilitySetupRow(
+                isPublic = isPublic,
+                roomName = roomNameInput,
+                onPublicChange = viewModel::onPublicRoomChange,
+                onRoomNameChange = viewModel::onRoomNameChange,
+            )
 
             PrimaryButton(
                 text = stringResource(Res.string.lt_create_room),
@@ -436,6 +472,15 @@ private fun ColumnScope.WorkArea(
                 enabled = displayName.isNotBlank() && codeInput.length == ROOM_CODE_LENGTH && state.isConnected,
                 onClick = viewModel::joinRoom,
             )
+
+            if (state.isConnected) {
+                PublicRoomsDiscoveryCard(
+                    rooms = state.publicRooms,
+                    hasName = displayName.isNotBlank(),
+                    onRefresh = { viewModel.refreshPublicRooms() },
+                    onJoinRoom = viewModel::joinPublicRoom,
+                )
+            }
 
             Text(
                 text = stringResource(Res.string.lt_background_warning),
@@ -478,7 +523,7 @@ private fun CreditFooter() {
 }
 
 /** Prefix for the share button; the code alone means nothing to the recipient. */
-private const val SHARE_PREFIX = "Join my SimpMusic room with code "
+private const val SHARE_PREFIX = "Join my PRVN Music room with code "
 
 // ───────────────────────────────── structure ─────────────────────────────────
 
@@ -544,6 +589,7 @@ private fun TitleBlock(inRoom: Boolean) {
 @Composable
 private fun ConnectionLine(
     connection: RoomConnection,
+    configuredServerUrl: String,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
 ) {
@@ -562,9 +608,20 @@ private fun ConnectionLine(
             is RoomConnection.Failed -> connection.reason
             RoomConnection.Disconnected -> stringResource(Res.string.lt_not_connected)
         }
+    val serverHost =
+        configuredServerUrl
+            .removePrefix("wss://")
+            .removePrefix("ws://")
+            .substringBefore("/")
+            .takeIf { it.isNotBlank() }
+    val serverCaption =
+        when {
+            serverHost != null -> "Server · $serverHost"
+            connected && connection is RoomConnection.Connected -> "PRVN Community Relay · ${connection.serverVersion}"
+            else -> "PRVN Community Relay"
+        }
 
-    // Connecting is the one state the user is waiting on, and a static dot is indistinguishable
-    // from a stuck one.
+    val reducedMotion = LocalReducedMotion.current
     val pulse = rememberInfiniteTransition(label = "ltConnecting")
     val dotAlpha by pulse.animateFloat(
         initialValue = 1f,
@@ -583,15 +640,17 @@ private fun ConnectionLine(
                 .size(7.dp)
                 .clip(CircleShape)
                 .background(
-                    if (connection is RoomConnection.Connecting) accent.copy(alpha = dotAlpha) else accent,
+                    if (connection is RoomConnection.Connecting && !reducedMotion) accent.copy(alpha = dotAlpha) else accent,
                 ),
         )
         Column(Modifier.weight(1f)) {
             Text(label, style = typo().bodyMedium, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                "The Meowery · Poland",
+                serverCaption,
                 style = typo().bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         Text(
@@ -798,16 +857,245 @@ private fun JoinRequests(
 }
 
 @Composable
+private fun RoomVisibilitySetupRow(
+    isPublic: Boolean,
+    roomName: String,
+    onPublicChange: (Boolean) -> Unit,
+    onRoomNameChange: (String) -> Unit,
+) {
+    Surface {
+        Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Public room", style = typo().bodyMedium, color = MaterialTheme.colorScheme.onBackground)
+                    Text(
+                        if (isPublic) "Anyone on this server can discover & join" else "Private — join via 8-char code or link only",
+                        style = typo().bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = isPublic, onCheckedChange = onPublicChange)
+            }
+            if (isPublic) {
+                BasicTextField(
+                    value = roomName,
+                    onValueChange = onRoomNameChange,
+                    singleLine = true,
+                    textStyle = typo().bodyMedium.copy(color = MaterialTheme.colorScheme.onBackground),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.08f)),
+                    decorationBox = { inner ->
+                        Box(Modifier.fillMaxSize().padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+                            if (roomName.isEmpty()) {
+                                Text("Public room name (optional)", style = typo().bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            inner()
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PublicRoomsDiscoveryCard(
+    rooms: List<PublicRoomSummary>,
+    hasName: Boolean,
+    onRefresh: () -> Unit,
+    onJoinRoom: (String) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SectionHeader("Active Public Rooms", rooms.size)
+        Text(
+            text = "Refresh",
+            style = typo().labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier =
+                Modifier
+                    .clip(CircleShape)
+                    .clickable { onRefresh() }
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
+    if (rooms.isEmpty()) {
+        Surface {
+            Text(
+                text = "No public rooms live right now. Create a public room above or join with a code.",
+                style = typo().bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth().padding(14.dp),
+            )
+        }
+    } else {
+        rooms.forEach { room ->
+            Surface {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Avatar(initialOf(room.hostUsername), tintFor(room.roomCode), 40.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(room.roomName, style = typo().bodyMedium, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val trackInfo = room.currentTrackTitle.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+                        Text(
+                            "${room.hostUsername} · ${room.memberCount} listening$trackInfo",
+                            style = typo().bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        text = "Join",
+                        style = typo().labelMedium,
+                        color = if (hasName) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier =
+                            Modifier
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = if (hasName) 0.16f else 0.06f))
+                                .clickable(enabled = hasName) { onJoinRoom(room.roomCode) }
+                                .padding(horizontal = 14.dp, vertical = 7.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoomSuggestSearchCard(viewModel: ListenTogetherViewModel) {
+    val query by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val results by viewModel.searchResults.collectAsStateWithLifecycle()
+    val searching by viewModel.searching.collectAsStateWithLifecycle()
+    Surface {
+        Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Suggest a Song for Voting", style = typo().titleSmall, color = MaterialTheme.colorScheme.onBackground)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BasicTextField(
+                    value = query,
+                    onValueChange = viewModel::onSearchQueryChange,
+                    singleLine = true,
+                    textStyle = typo().bodyMedium.copy(color = MaterialTheme.colorScheme.onBackground),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.08f)),
+                    decorationBox = { inner ->
+                        Box(Modifier.fillMaxSize().padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+                            if (query.isEmpty()) {
+                                Text("Search song title or artist…", style = typo().bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            inner()
+                        }
+                    },
+                )
+                FilledTonalButton(
+                    onClick = { viewModel.searchSongsToSuggest() },
+                    enabled = query.isNotBlank() && !searching,
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    if (searching) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    } else {
+                        Text("Search", style = typo().labelMedium)
+                    }
+                }
+            }
+            results.forEach { song ->
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.05f))
+                            .clickable { viewModel.suggestSearchResult(song) }
+                            .padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    val thumb = song.thumbnails?.lastOrNull()?.url
+                    if (!thumb.isNullOrBlank()) {
+                        AsyncImage(
+                            model = thumb,
+                            contentDescription = song.title,
+                            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)),
+                        )
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(song.title.orEmpty(), style = typo().bodyMedium, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            song.artists.orEmpty().joinToString(", ") { it.name },
+                            style = typo().bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        text = "+ Nominate",
+                        style = typo().labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun Suggestions(
     suggestions: List<RoomSuggestion>,
     selfId: String,
     isHost: Boolean,
+    canControl: Boolean,
+    onPlayWinner: () -> Unit,
     onVote: (String) -> Unit,
     onApprove: (String) -> Unit,
     onReject: (String) -> Unit,
 ) {
-    SectionHeader("Vote for Next Song", suggestions.size)
-    suggestions.forEach { suggestion ->
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SectionHeader("Vote for Next Song", suggestions.size)
+        if (canControl && suggestions.isNotEmpty()) {
+            Text(
+                text = "Play #1",
+                style = typo().labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier =
+                    Modifier
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+                        .clickable { onPlayWinner() }
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+            )
+        }
+    }
+    suggestions.forEachIndexed { index, suggestion ->
         val hasVoted = suggestion.votes.contains(selfId)
         Surface {
             Row(
@@ -815,21 +1103,30 @@ private fun Suggestions(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Box(
-                    Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = SimpIcons.MusicNote,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp),
+                if (suggestion.track.thumbnail.isNotBlank()) {
+                    AsyncImage(
+                        model = suggestion.track.thumbnail,
+                        contentDescription = suggestion.track.title,
+                        modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)),
                     )
+                } else {
+                    Box(
+                        Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.12f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = SimpIcons.MusicNote,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
                 }
                 Column(Modifier.weight(1f)) {
+                    val rankLabel = if (index == 0) "#1 Up Next · " else "#${index + 1} · "
                     Text(
                         suggestion.track.title,
                         style = typo().bodyMedium,
@@ -837,11 +1134,13 @@ private fun Suggestions(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    val artistPart = suggestion.track.artist.takeIf { it.isNotBlank() }?.let { "$it · " }.orEmpty()
                     Text(
-                        "${suggestion.fromUsername} · ${suggestion.voteCount} ${if (suggestion.voteCount == 1) "vote" else "votes"}",
+                        "$rankLabel$artistPart${suggestion.fromUsername} · ${suggestion.voteCount} ${if (suggestion.voteCount == 1) "vote" else "votes"}",
                         style = typo().bodySmall,
                         color = if (hasVoted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 ActionGlyph(
@@ -850,8 +1149,10 @@ private fun Suggestions(
                 ) {
                     onVote(suggestion.suggestionId)
                 }
-                if (isHost) {
+                if (canControl) {
                     ActionGlyph(SimpIcons.Check, MaterialTheme.colorScheme.primary) { onApprove(suggestion.suggestionId) }
+                }
+                if (isHost) {
                     ActionGlyph(SimpIcons.Close, MaterialTheme.colorScheme.error) { onReject(suggestion.suggestionId) }
                 }
             }

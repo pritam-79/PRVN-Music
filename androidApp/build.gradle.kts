@@ -17,12 +17,14 @@ android {
     val abis = arrayOf("armeabi-v7a", "arm64-v8a", "x86_64")
 
     namespace = "com.maxrave.simpmusic"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "com.prvn.music"
         minSdk = 26
-        targetSdk = 36
+        targetSdk = 37
         versionCode =
             libs.versions.version.code
                 .get()
@@ -219,6 +221,7 @@ dependencies {
 
     implementation(projects.composeApp)
     implementation(projects.data)
+    implementation(projects.ktorExt)
 
     if (isFullBuild) {
         implementation(projects.crashlytics)

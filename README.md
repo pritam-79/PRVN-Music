@@ -2,36 +2,31 @@
 
 <div align="center">
   <img src="assets/branding/prvn_music_logo.png" width="140" height="140" alt="PRVN Music Logo (Minimal Neon)" />
-  <h2>PRVN Music v0.16.2</h2>
-  <p><strong>A Next-Generation Music Experience — High-Fidelity Streaming, Dynamic Player Styles, Synchronized Lyrics, Community Group Listening, Universal Cloud Sync & Native In-App Updates</strong></p>
+  <h2>PRVN Music 17.0</h2>
+  <p><strong>Developed by Pritam — High-Fidelity Multiplatform Streaming, Synchronized Lyrics, Community Voting in Listen Together, Real Audio Analysis, Music Analytics Receipts &amp; Native In-App Updates</strong></p>
 
   <p>
-    <a href="https://github.com/pritam-79/PRVN-Music/releases/tag/v0.16.2"><img src="https://img.shields.io/badge/Release-v0.16.2-A855F7?style=for-the-badge&logo=android&logoColor=white" alt="Release v0.16.2" /></a>
-    <a href="https://github.com/pritam-79/PRVN-Music/releases/tag/v0.16.2"><img src="https://img.shields.io/badge/Build-22-06B6D4?style=for-the-badge" alt="Build 22" /></a>
+    <a href="https://github.com/pritam-79/PRVN-Music/releases/tag/v17.0"><img src="https://img.shields.io/badge/Release-v17.0-A855F7?style=for-the-badge&logo=android&logoColor=white" alt="Release v17.0" /></a>
+    <a href="https://github.com/pritam-79/PRVN-Music/releases/tag/v17.0"><img src="https://img.shields.io/badge/Build-23-06B6D4?style=for-the-badge" alt="Build 23" /></a>
     <a href="https://github.com/pritam-79/PRVN-Music/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue?style=for-the-badge" alt="License GPL-3.0" /></a>
-    <a href="https://github.com/pritam-79/PRVN-Music"><img src="https://img.shields.io/badge/Platform-Android%20%7C%20iOS%20%7C%20Desktop-purple?style=for-the-badge" alt="Multiplatform" /></a>
+    <a href="https://github.com/pritam-79/PRVN-Music"><img src="https://img.shields.io/badge/Platform-Android%2017%20%7C%20Windows%20%7C%20KMP-purple?style=for-the-badge" alt="Multiplatform" /></a>
   </p>
 </div>
 
 ---
 
-## What's New in v0.16.2 & iOS v0.01
+## What's New in PRVN Music 17.0 (Build 23)
 
-PRVN Music v0.16.2 introduces Listen Together Room Permissions, Universal Cloud Sync across Android, iPhone & Desktop, full elimination of third-party promotional prompts, and the official iPhone v0.01 release:
+PRVN Music 17.0 integrates upstream SimpMusic 2.8.0–2.9.0 advancements atop the PRVN codebase while hardening Android 17 (API 37) background playback, community Listen Together rooms, official Spotify OAuth 2.0 PKCE, and all 17 exact reference logos:
 
-- 🛡️ **Zero Unwanted Third-Party Popups:** Completely purged upstream promotional star prompts, external developer review requests, and background blog notifications. Clean branding with **Developed by Pritam**.
-- 👥 **Listen Together Room Permissions:** 3 granular permission modes: **Host Only**, **Everyone Can Control**, and **Approved Members**. Host can grant/revoke playback permissions and manage collaboration live.
-- ⏱️ **Repaired Real-Time Playback Synchronization:** Fixed listener auto-pause issue on host track changes and 0:00 restart glitch; server clock calibration keeps all devices locked in sync.
-- ☁️ **Universal Cloud Synchronization:** Single PRVN account syncing favorites, playlists, listening history, queue, and playback state across Android, iOS, and Desktop with active device arbitration.
-- 📱 **PRVN Music for iPhone v0.01 (Build 1):** Initial iPhone release featuring background audio (`AVAudioSession`), lock-screen media controls (`MPNowPlayingInfoCenter`, `MPRemoteCommandCenter`), and safe-area Compose navigation.
-- 📢 **After Release Updates & What's New System:** Interactive post-update highlights dialog greeting users on first launch after upgrading, accessible anytime via Settings -> About Us -> What's New and from the in-app update checker.
-
-- 📱 **Real Android Launcher Icon Switching:** Fixed dynamic launcher icon switching across all Android devices (Samsung OneUI, Xiaomi MIUI/HyperOS, OnePlus OxygenOS, Google Pixel, Realme, OPPO, Vivo, Motorola, Nothing). Uses native Android `Activity-Alias` components managed via `PackageManager` with safe-state transitions, preventing launcher icon removal or app crashes.
-- 🎯 **18 Official Reference Logos Preserved:** Complete preservation of the 18 official logos from Concept Sheets 1 and 2 without distortion, stretching, or cropping. Includes the official default **V1 — Minimal Neon** and dual special editions (**V6 & V10 — Liquid Glass**).
-- 🛡️ **Android Adaptive Icon Safe-Zone Compliance:** All adaptive launcher icons are engineered to maintain complete visibility within the 66dp Android safe zone. Lettering (`PRVN MUSIC`) and glowing symbols remain unclipped under circular, squircle, pebble, and rounded-square OEM launcher masks.
-- 🔄 **Multi-Density Resource Pipeline:** Full density mipmaps generated for `mdpi`, `hdpi`, `xhdpi`, `xxhdpi`, `xxxhdpi`, and API 26+ `mipmap-anydpi-v26` adaptive layers.
-- 🧹 **Complete Project Brand Cleansing:** Eradicated all inherited legacy YMusic icon files and XML drawables, aligning repository branding with the official PRVN Music identity.
-- 🚀 **Universal Native In-App Updater:** Direct HTTPS background downloads, real-time byte counters (`XX.X MB / YY.Y MB`), transfer speed meter, ETA, pause/resume, cancel/retry, and SHA-256 APK integrity verification.
+- **Android 17 (API 37 / 16 KB ELF Page-Aligned) & Media3 1.11.1:** Full compileSdk `37.2` / targetSdk `37`, 16 KB page-size alignment verified across all 18 native `.so` libraries per ABI (`arm64-v8a` & `x86_64`), and foreground `MediaSessionService` background-audio hardening tested on Android 17.
+- **Lyrics & Audio Engineering Upgrade:** Reorderable lyrics providers, word-by-word sources (`KuGou`, `NetEase`, `LRCLIB`, `BetterLyrics`, `SimpMusic Lyrics`), **Find Other Lyrics** per-track override, 8-language romanization, app-wide lyrics text-size scaling, real `AudioAnalysisBody` track analysis (BPM, key, loudness, duration, genre), 10-band EQ + AutoEq profiles, Chorus/Flanger/Distortion/Crossfeed, Night Mode, Mono/Balance, and song/duration sleep timers.
+- **Listen Together Community Voting & Relay Compatibility:** Public & private room discovery, inline track search/nomination, server-authoritative community voting with deterministic tie-breaking, host playback permission modes (**Host Only**, **Everyone**, **Approved**), blocklists, automatic reconnect, and capability gating for compatibility with legacy upstream v2 relays.
+- **Official Spotify Web API (OAuth 2.0 PKCE):** Removed unofficial TOTP/spclient workarounds; rebuilt around RFC 7636 PKCE (`prvnmusic://spotify-auth` and `http://127.0.0.1:43821/spotify-callback`) with transparent capability & Personal Dev Mode reporting.
+- **Music Analytics & Listening Receipts:** Real listening history tracking, top genres/sessions/dates, and shareable **Listening Receipt** cards with toggleable personal privacy controls and zero fabricated telemetry.
+- **Appearance, Reduce Motion & Accessibility:** Classic, Material 3 Expressive, and Apple Music-inspired players; Static, Liquid Glass, and AMOLED themes with cyber-neon accents (`#0B0E14`, `#A855F7`, `#06B6D4`); plus app-wide **Reduce Motion** support.
+- **17 Exact PRVN Reference Logos:** Restored all 17 unique designs cleanly (`V1 — Minimal Neon` default, unique `V6 — Liquid Glass (Special)`, zero duplication) with live Android `Activity-Alias` launcher icon switching persisted across restarts and in-place upgrades.
+- **Native In-App Updater & Play Protect Hardening:** Direct HTTPS downloads via `FileProvider`, SHA-256 + package + certificate validation before native installation, zero promotional popups, and consistent **PRVN Music — Developed by Pritam** branding alongside full GPL-3.0 upstream notices.
 
 ---
 
@@ -67,15 +62,18 @@ PRVN Music v0.16.2 introduces Listen Together Room Permissions, Universal Cloud 
 
 | Package | Target Platform | Architecture | Status |
 | :--- | :--- | :--- | :--- |
-| `PRVN-Music-v0.16.2-arm64.apk` | Android 8.0+ (API 26+) | `arm64-v8a` | **Recommended** |
-| `PRVN-Music-v0.16.2-universal.apk` | Android 8.0+ (API 26+) | Universal (All ABIs) | Available |
-| `PRVN-Music-v0.16.2.aab` | Google Play / Sideloading | Bundle | Release |
-| `PRVN Music iOS` | iOS 16.0+ | arm64 (iPhone/iPad) | v0.01 (Build 1) |
-| Desktop JAR / Native | Windows / Linux / macOS | x86_64 / aarch64 | JVM Target Available |
+| `PRVN-Music-17.0-Android-ARM64.apk` | Android 8.0+ (API 26–37) | `arm64-v8a` | **Recommended** |
+| `PRVN-Music-17.0-Android-Universal.apk` | Android 8.0+ (API 26–37) | Universal (`arm64-v8a`, `armeabi-v7a`, `x86_64`) | Verified on API 37 |
+| `PRVN-Music-17.0-Android-armeabi-v7a.apk` | Android 8.0+ | `armeabi-v7a` | Available |
+| `PRVN-Music-17.0-Android-x86_64.apk` | Android 8.0+ / Emulators | `x86_64` | Available |
+| `PRVN-Music-17.0-Android.aab` | Google Play App Bundle | Multi-ABI | Release |
+| `PRVN-Music-17.0-Windows.zip` | Windows 10/11 | `x86_64` | Portable GUI Bundle (`libmpv` external/optional setup) |
+| `PRVN Music` macOS / Linux / iOS (`Info.plist` `17.0`) | macOS / Linux / iOS | KMP targets | Source ready (requires native macOS/Linux/Xcode build host) |
 
-### Installation & Launcher Icon Notes
-- **Launcher Caching:** When switching the app icon in **Settings → User Interface → App Icon**, Android updates the system `PackageManager` immediately. On certain OEM launchers (such as Samsung OneUI or Xiaomi HyperOS), the launcher may take a few moments to refresh its disk cache.
-- **Upgrade Continuity:** Upgrading from v0.14 or v0.15 preserves all existing playlists, downloads, favorite tracks, and user settings seamlessly.
+### Installation, Windows Desktop & Launcher Icon Notes
+- **Launcher Caching:** Switching the app icon in **Settings → Theme / Interface → App icon** updates Android `PackageManager` (`ActivityAlias`) immediately. Some OEM launchers take a few seconds to refresh icon bitmaps from their cache.
+- **Upgrade Continuity:** Upgrading in place from v0.16.2 (`versionCode 22`) to PRVN Music 17.0 (`versionCode 23`) preserves playlists, downloads, settings, active launcher icon alias, and user data.
+- **Windows Portable Bundle:** `PRVN-Music-17.0-Windows.zip` launches the full Compose Desktop UI and GitHub update checker out of the box; desktop audio playback via `libmpv` requires running `./gradlew :composeApp:mpvSetupAll` prior to bundling or having `libmpv-2.dll` on the system path.
 
 ---
 

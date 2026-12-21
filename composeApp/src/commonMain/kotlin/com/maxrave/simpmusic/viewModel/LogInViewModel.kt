@@ -3,7 +3,11 @@ package com.maxrave.simpmusic.viewModel
 import androidx.lifecycle.viewModelScope
 import com.maxrave.domain.manager.DataStoreManager
 import com.maxrave.domain.repository.DiscordRepository
+import com.maxrave.domain.repository.SpotifyCapabilityInfo
+import com.maxrave.domain.repository.SpotifyRepository
+import com.maxrave.domain.repository.SpotifySessionState
 import com.maxrave.logger.Logger
+import com.maxrave.simpmusic.expect.SpotifyLoopback
 import com.maxrave.simpmusic.viewModel.base.BaseViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,37 +23,85 @@ import org.simpmusic.lastfm.completeLogin
 class LogInViewModel(
     private val dataStoreManager: DataStoreManager,
     private val discordRepository: DiscordRepository,
+    private val spotifyRepository: SpotifyRepository,
 ) : BaseViewModel() {
-    private val _spotifyStatus: MutableStateFlow<Boolean> = MutableStateFlow(false)
-    val spotifyStatus: StateFlow<Boolean> get() = _spotifyStatus
+    val spotifySession: StateFlow<SpotifySessionState> = spotifyRepository.state
+    val spotifyStatus: StateFlow<Boolean> =
+        spotifyRepository.loggedIn
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), spotifyRepository.state.value.loggedIn)
 
-    private val _fullSpotifyCookies: MutableStateFlow<List<Pair<String, String?>>> = MutableStateFlow(emptyList())
-    val fullSpotifyCookies: StateFlow<List<Pair<String, String?>>> get() = _fullSpotifyCookies.asStateFlow()
+    val spotifyCapabilities: List<SpotifyCapabilityInfo> = spotifyRepository.capabilities()
+
+    private val _spotifyLoginState = MutableStateFlow<SpotifyLoginState>(SpotifyLoginState.Idle)
+    val spotifyLoginState: StateFlow<SpotifyLoginState> get() = _spotifyLoginState.asStateFlow()
+
+    private var loopbackJob: Job? = null
 
     private val _fullYouTubeCookies: MutableStateFlow<List<Pair<String, String?>>> = MutableStateFlow(emptyList())
     val fullYouTubeCookies: StateFlow<List<Pair<String, String?>>> get() = _fullYouTubeCookies.asStateFlow()
 
-    fun saveSpotifySpdc(cookie: String): Job =
-        viewModelScope.launch {
-            val map =
-                cookie
-                    .split(";")
-                    .map { it.trim() }
-                    .filter { it.isNotEmpty() && it.contains("=") }
-                    .associate {
-                        val parts = it.split("=", limit = 2)
-                        parts[0].trim() to parts[1].trim()
-                    }
-            val spdc = map["sp_dc"]
-            if (spdc.isNullOrBlank()) {
-                Logger.w("Auth", "Spotify: sign-in finished without an sp_dc cookie")
-                _spotifyStatus.value = false
-            } else {
-                Logger.i("Auth", "Spotify: valid sp_dc cookie captured successfully")
-                dataStoreManager.setSpdc(spdc)
-                _spotifyStatus.value = true
+    fun spotifyRedirectUri(useDesktopLoopback: Boolean): String =
+        if (useDesktopLoopback) spotifyRepository.desktopRedirectUri() else spotifyRepository.mobileRedirectUri()
+
+    fun startSpotifyLogin(
+        clientIdInput: String,
+        useDesktopLoopback: Boolean,
+    ) {
+        val redirectUri = spotifyRedirectUri(useDesktopLoopback)
+        spotifyRepository
+            .startLogin(clientIdInput = clientIdInput, redirectUri = redirectUri)
+            .onSuccess { authUrl ->
+                if (useDesktopLoopback && SpotifyLoopback.supportsLoopback()) {
+                    loopbackJob?.cancel()
+                    loopbackJob =
+                        viewModelScope.launch {
+                            val result =
+                                SpotifyLoopback.awaitCallback {
+                                    _spotifyLoginState.value = SpotifyLoginState.AwaitingApproval(authUrl)
+                                }
+                            result.onSuccess { callbackUrl ->
+                                completeSpotifyLoginFromCallback(callbackUrl)
+                            }
+                        }
+                } else {
+                    _spotifyLoginState.value = SpotifyLoginState.AwaitingApproval(authUrl)
+                }
+            }.onFailure { err ->
+                _spotifyLoginState.value = SpotifyLoginState.Failed(err.message ?: "Spotify Client ID is not configured.")
             }
+    }
+
+    fun completeSpotifyLoginFromCallback(input: String) {
+        val callback = input.trim()
+        if (callback.isEmpty()) return
+        viewModelScope.launch {
+            _spotifyLoginState.value = SpotifyLoginState.CompletingLogin
+            spotifyRepository
+                .completeLogin(callback)
+                .onSuccess {
+                    loopbackJob?.cancel()
+                    SpotifyLoopback.cancel()
+                    _spotifyLoginState.value = SpotifyLoginState.LoggedIn
+                }.onFailure { err ->
+                    _spotifyLoginState.value = SpotifyLoginState.Failed(err.message ?: "Spotify authorization failed.")
+                }
         }
+    }
+
+    fun logoutSpotify() {
+        viewModelScope.launch {
+            loopbackJob?.cancel()
+            SpotifyLoopback.cancel()
+            spotifyRepository.logout()
+            _spotifyLoginState.value = SpotifyLoginState.Idle
+        }
+    }
+
+    fun resetSpotifyLoginState() {
+        loopbackJob?.cancel()
+        SpotifyLoopback.cancel()
+        _spotifyLoginState.value = SpotifyLoginState.Idle
+    }
 
     fun setVisitorData(visitorData: String) {
         viewModelScope.launch {
@@ -60,12 +112,6 @@ class LogInViewModel(
     fun setDataSyncId(dataSyncId: String) {
         viewModelScope.launch {
             dataStoreManager.setDataSyncId(dataSyncId)
-        }
-    }
-
-    fun setFullSpotifyCookies(cookies: List<Pair<String, String?>>) {
-        viewModelScope.launch {
-            _fullSpotifyCookies.value = cookies
         }
     }
 
@@ -200,6 +246,22 @@ class LogInViewModel(
     fun resetDiscordLoginState() {
         _discordLoginState.value = DiscordLoginState.Idle
     }
+}
+
+sealed interface SpotifyLoginState {
+    data object Idle : SpotifyLoginState
+
+    data class AwaitingApproval(
+        val authorizeUrl: String,
+    ) : SpotifyLoginState
+
+    data object CompletingLogin : SpotifyLoginState
+
+    data object LoggedIn : SpotifyLoginState
+
+    data class Failed(
+        val message: String,
+    ) : SpotifyLoginState
 }
 
 sealed interface DiscordLoginState {

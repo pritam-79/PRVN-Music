@@ -1,12 +1,11 @@
 package com.maxrave.simpmusic.expect
 
-private var activeJvmLogoId: String = "prvn_logo_01"
+import com.maxrave.simpmusic.model.AppLogos
+
+private var activeJvmLogoId: String = AppLogos.DEFAULT_LOGO_ID
 
 actual fun setLauncherIcon(logoId: String): Boolean {
-    activeJvmLogoId = when (logoId) {
-        "prvn_logo_13_v14" -> "prvn_logo_01"
-        else -> logoId
-    }
+    activeJvmLogoId = AppLogos.migrateId(logoId)
     return true
 }
 

@@ -1,6 +1,7 @@
 package com.maxrave.data.listentogether
 
 import com.maxrave.domain.data.model.listentogether.ListenTogetherRoom
+import com.maxrave.domain.data.model.listentogether.PublicRoomSummary
 import com.maxrave.domain.data.model.listentogether.RoomConnection
 import com.maxrave.domain.data.model.listentogether.RoomJoinRequest
 import com.maxrave.domain.data.model.listentogether.RoomMember
@@ -17,6 +18,7 @@ import org.simpmusic.listentogether.ListenTogetherSession
 import org.simpmusic.listentogether.ListenTogetherState
 import org.simpmusic.listentogether.PendingJoin
 import org.simpmusic.listentogether.PendingSuggestion
+import org.simpmusic.listentogether.PublicRoomInfo
 import org.simpmusic.listentogether.RoomMember as ProtocolMember
 import org.simpmusic.listentogether.TrackInfo
 
@@ -24,7 +26,7 @@ import org.simpmusic.listentogether.TrackInfo
  * The only place in the app that knows the Listen Together protocol exists.
  *
  * Everything above talks to [ListenTogetherRepository] in domain types; the protocol types stay
- * behind this boundary because they are not ours to change — they mirror Metrolist's `.proto`, and
+ * behind this boundary because they are not ours to change â€” they mirror Metrolist's `.proto`, and
  * a renamed field there is a client that cannot join a room.
  */
 class ListenTogetherRepositoryImpl(
@@ -54,8 +56,31 @@ class ListenTogetherRepositoryImpl(
 
     override fun disconnect() = session.disconnect()
 
-    override fun createRoom(username: String) {
-        session.createRoom(username)
+    override fun createRoom(
+        username: String,
+        isPublic: Boolean,
+        roomName: String,
+    ) {
+        session.createRoom(username, isPublic = isPublic, roomName = roomName)
+    }
+
+    override fun refreshPublicRooms(query: String) {
+        session.refreshPublicRooms(query)
+    }
+
+    override fun updateRoomVisibility(
+        isPublic: Boolean,
+        roomName: String,
+    ) {
+        session.updateRoomVisibility(isPublic, roomName)
+    }
+
+    override fun playWinningCandidate() {
+        session.playWinningCandidate()
+    }
+
+    override fun syncBlocklist(blockedUsernames: List<String>) {
+        session.syncBlocklist(blockedUsernames)
     }
 
     override fun joinRoom(
@@ -126,6 +151,9 @@ private fun ListenTogetherState.toDomain() =
     ListenTogetherRoom(
         connection = connection.toDomain(),
         roomCode = roomCode,
+        roomName = roomName,
+        isPublic = isPublic,
+        publicRooms = publicRooms.map { it.toDomain() },
         selfUserId = selfUserId,
         isHost = isHost,
         members = members.map { it.toDomain() },
@@ -141,6 +169,18 @@ private fun ListenTogetherState.toDomain() =
         error = error,
         roomPermission = roomPermission,
         approvedControlUserIds = approvedControlUserIds,
+        volume = volume,
+    )
+
+private fun PublicRoomInfo.toDomain() =
+    PublicRoomSummary(
+        roomCode = roomCode,
+        roomName = roomName,
+        hostUsername = hostUsername,
+        memberCount = memberCount,
+        currentTrackTitle = currentTrackTitle,
+        isPlaying = isPlaying,
+        roomPermission = roomPermission,
     )
 
 private fun ConnectionState.toDomain(): RoomConnection =
@@ -166,9 +206,11 @@ private fun PendingJoin.toDomain() = RoomJoinRequest(userId = userId, username =
 private fun PendingSuggestion.toDomain() =
     RoomSuggestion(
         suggestionId = suggestionId,
+        fromUserId = fromUserId,
         fromUsername = fromUsername,
         track = track.toDomain(),
         votes = votes,
+        submittedSeq = submittedSeq,
     )
 
 private fun TrackInfo.toDomain() =
