@@ -5,6 +5,12 @@
   "downloadUrl": "https://github.com/pritam-79/PRVN-Music/releases/download/v17.0/PRVN-Music-17.0-Android-ARM64.apk",
   "size": 41646557,
   "sha256": "3f973020be18307eb69b86a5198f46515413dbf4fad1c8d42b10cd45b4ace120",
+  "arm64Url": "https://github.com/pritam-79/PRVN-Music/releases/download/v17.0/PRVN-Music-17.0-Android-ARM64.apk",
+  "arm64Size": 41646557,
+  "arm64Sha256": "3f973020be18307eb69b86a5198f46515413dbf4fad1c8d42b10cd45b4ace120",
+  "universalUrl": "https://github.com/pritam-79/PRVN-Music/releases/download/v17.0/PRVN-Music-17.0-Android-Universal.apk",
+  "universalSize": 69524944,
+  "universalSha256": "4c7a84c0ecf6fc6fbfdf9b86a5198f46515413bacf2e4e5aa8d4d1b6544d9f24abd5a5a1",
   "releaseNotes": "PRVN Music 17.0 (Build 23):\n- Upgraded to Android 17 (API 37, 16 KB ELF page-aligned) with hardened Media3 1.11.1 foreground MediaSessionService playback.\n- Rebuilt Spotify authentication via official OAuth 2.0 PKCE + Web API v1 with honest tier/capability reporting.\n- Upgraded Listen Together with public/private room discovery, inline track search, server-authoritative community voting & deterministic tie-breaking, blocklists, and seamless reconnect.\n- Added App-wide Reduce Motion toggle, reorderable lyrics & Find Other Lyrics enhancements, real track analysis & 10-band EQ/AutoEQ controls, and Music Analytics Listening Receipts.\n- Preserved all 17 exact PRVN Music logos with V1 Minimal Neon as the default launcher icon and seamless in-place upgrade from v0.16.2.",
   "forceUpdate": false
 }

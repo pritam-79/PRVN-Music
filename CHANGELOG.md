@@ -5,6 +5,30 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) — newest rele
 
 ---
 
+## [17.0] — 2026-12-21
+
+> **versionCode 23** · Release Tag: `v17.0` · Package: `com.prvn.music`
+
+### Added
+- **Android 17 (API 37 / `compileSdk 37.2`) & 16 KB ELF Alignment:** Full API 37 targeting and verified 16 KB ELF page-size alignment across all `18` `arm64-v8a` and `18` `x86_64` native `.so` libraries (`non16KB=0`).
+- **Lyrics & Audio Analysis Enhancements:** Reorderable lyrics providers, word-by-word KuGou/NetEase timing parsers, **Find Other Lyrics** per-track override, 8-language romanization, app-wide lyrics text-size scaling, and opt-in `AudioAnalysisContributor` metadata (BPM, key, loudness, duration, genre).
+- **Audio DSP & Playback Intelligence:** 10-band EQ presets, per-output profiles, AutoEq headphone curves, Chorus, Flanger, Distortion, Crossfeed, Night Mode, Mono/Balance, block lists, skip disliked, pause when muted, long-track resume, and sleep timers by duration or song count.
+- **Listen Together Community Voting & Host Governance:** Public and private room discovery, inline track nomination search, server-authoritative community voting with deterministic tie-breaking, room permission modes (**Host Only**, **Everyone**, **Approved**), blocklists, automatic reconnect, and `PRVN` extension capability gating for legacy v2 upstream relays.
+- **Music Analytics & Listening Receipts:** Real local playback history statistics (top songs, artists, albums, genres, listening sessions, custom date ranges) with shareable Listening Receipts and privacy controls.
+- **Accessibility & Appearance:** App-wide **Reduce Motion** toggle alongside Classic, Material 3 Expressive, and Apple Music-inspired players plus Dark, Light, Static, Liquid Glass, and AMOLED themes.
+- **Official Spotify Web API Integration (OAuth 2.0 PKCE):** Rebuilt cleanly with RFC 7636 `S256` PKCE (`prvnmusic://spotify-auth`, `http://127.0.0.1:43821/spotify-callback`), zero embedded client secret, and transparent Personal Development Mode capability disclosure.
+
+### Fixed
+- Eliminated `"Unknown message type: update_blocklist"` banner when connecting to upstream v2 Listen Together relays and fixed `ListenTogetherSession.connect()` SharedFlow collection ordering (`CoroutineStart.UNDISPATCHED`).
+- Fixed Android R8 build warnings (`java.lang.management.*`) and `compileSdk` `37.2` compatibility.
+- Fixed `"You're Up to Date"` dialog backslash escaping and disabled `"Sign in with Spotify (PKCE)"` button contrast.
+- Preserved all 17 unique reference logos (`V1 — Minimal Neon` default, single `V6 — Liquid Glass (Special)`) with live Android `Activity-Alias` switching surviving cold restarts and in-place upgrades from `v0.16.2`.
+
+### Security & Builds
+- Verified signing continuity across `v0.16.2` -> `17.0` (V3.0 SHA-256 `72283ba9...aef`), `zipalign -c -P 16 4`, `Builds/CHECKSUMS.txt`, and `PRVN-Music-17.0-Windows.zip` portable UI bundle (`libmpv-2.dll` optional/external for desktop playback).
+
+---
+
 ## [0.13.0] — 2026-11-21
 
 > **versionCode 16** · Build: v0.13.0
